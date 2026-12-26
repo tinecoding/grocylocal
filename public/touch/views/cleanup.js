@@ -100,8 +100,10 @@ export function CleanupView({ api, t, config, showToast, load })
 								<li class="shopping-item" key=${item.id}>
 									<button class="shopping-row select-row" type="button" role="checkbox" aria-checked=${String(selected.has(item.id))} onClick=${() => toggle([item], !selected.has(item.id))}>
 										<svg class="check" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4" />${selected.has(item.id) && html`<path d="M7.5 12.5l3 3 6-6.5" />`}</svg>
-										<span class="shopping-text"><span class="stock-name">${item.name}</span></span>
-										<span class=${'todo-due due due-' + item.status}>${dueText(item, t, config.locale)}</span>
+										<span class="shopping-text">
+											<span class="stock-name">${item.name}</span>
+											<span class=${'due due-' + item.status}>${dueText(item, t, config.locale)}</span>
+										</span>
 									</button>
 								</li>`)}
 						</ul>
