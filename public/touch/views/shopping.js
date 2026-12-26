@@ -2,6 +2,7 @@ import { html, useCallback, useEffect, useRef, useState } from '../vendor/preact
 import { addToList, restoreListItem, storeListItem, undo } from '../actions.js';
 import { errorText } from '../i18n.js';
 import { createLoader } from '../loader.js';
+import { loadConversions } from '../model/conversions.js';
 import { formatAmount, unitName } from '../model/format.js';
 import { buildShoppingList, currentListId, findProduct, pickList, rememberListId, suggestProducts } from '../model/shopping.js';
 import { Sheet, useAction } from '../ui.js';
@@ -9,15 +10,16 @@ import { PurchaseForm } from './purchase-form.js';
 
 async function loadShopping(api)
 {
-	const [items, lists, products, groups, units, conversions, locations] = await Promise.all([
+	const [items, lists, products, groups, units, direct, locations] = await Promise.all([
 		api.get('/objects/shopping_list'),
 		api.get('/objects/shopping_lists'),
 		api.get('/objects/products'),
 		api.get('/objects/product_groups'),
 		api.get('/objects/quantity_units'),
-		api.get('/objects/quantity_unit_conversions_resolved'),
+		api.get('/objects/quantity_unit_conversions'),
 		api.get('/objects/locations')
 	]);
+	const conversions = await loadConversions(api, { items, products, direct });
 
 	return { items, lists, products, groups, units, conversions, locations: locations.filter(location => location.active === 1) };
 }
