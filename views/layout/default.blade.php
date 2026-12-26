@@ -160,6 +160,17 @@
 			class="collapse navbar-collapse">
 			<ul class="navbar-nav navbar-sidenav">
 
+				<li class="nav-item nav-item-sidebar"
+					data-toggle="tooltip"
+					data-placement="right"
+					title="{{ string_starts_with(GROCY_LOCALE, 'de') ? 'Neue Oberfläche' : 'New interface' }}">
+					<a class="nav-link discrete-link"
+						href="{{ $U('/app') }}">
+						<i class="fa-solid fa-mobile-screen"></i>
+						<span class="nav-link-text">{{ string_starts_with(GROCY_LOCALE, 'de') ? 'Neue Oberfläche' : 'New interface' }}</span>
+					</a>
+				</li>
+
 				@if(GROCY_FEATURE_FLAG_STOCK)
 				<li class="nav-item nav-item-sidebar @if($viewName == 'stockoverview') active-page @endif"
 					data-toggle="tooltip"

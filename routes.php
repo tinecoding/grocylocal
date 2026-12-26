@@ -12,6 +12,7 @@ use Grocy\Controllers\Api\StockApiController;
 use Grocy\Controllers\Api\SystemApiController;
 use Grocy\Controllers\Api\TasksApiController;
 use Grocy\Controllers\Api\UsersApiController;
+use Grocy\Controllers\AppController;
 use Grocy\Controllers\BatteriesController;
 use Grocy\Controllers\CalendarController;
 use Grocy\Controllers\ChoresController;
@@ -35,6 +36,7 @@ $app->group('', function (RouteCollectorProxy $group)
 	// System routes
 	$group->get('/', [SystemController::class, 'Root'])->setName('root');
 	$group->get('/about', [SystemController::class, 'About']);
+	$group->get('/app', [AppController::class, 'App']);
 	$group->get('/manifest', [SystemController::class, 'Manifest']);
 	$group->get('/barcodescannertesting', [SystemController::class, 'BarcodeScannerTesting']);
 

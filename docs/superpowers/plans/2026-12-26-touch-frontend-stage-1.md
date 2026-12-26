@@ -20,7 +20,7 @@
 - Alle sichtbaren Texte über `t(key)`, Deutsch und Englisch, Rückfall Englisch.
 - Status nie nur über Farbe. Rückgängig ist 8 Sekunden sichtbar.
 - URLs immer aus `config.baseUrl` bzw. `config.classicBase` bilden, damit Unterverzeichnisse funktionieren.
-- Dev-Server: `http://192.168.8.171:8080`. Test: `node --test tests/app/*.test.mjs`
+- Dev-Server: `http://192.168.8.171:8080`. Test: `node --test tests/touch/*.test.mjs`
 
 ## Review Focus
 
@@ -36,21 +36,21 @@
 |---|---|
 | `controllers/AppController.php` | liefert die Seite |
 | `views/app.blade.php` | HTML-Hülle mit Konfiguration, ohne altes Layout |
-| `public/app/vendor/preact-htm.js` | mitgelieferte Bibliothek samt Lizenzhinweis |
-| `public/app/main.js` | Start, Navigation, Hash-Routen `#/stock`, `#/shopping`, `#/more` |
-| `public/app/api.js` | Schnittstellenaufrufe und Fehler |
-| `public/app/i18n.js` | Texte |
-| `public/app/model/stock.js`, `public/app/model/shopping.js`, `public/app/model/format.js` | reine Logik |
-| `public/app/ui.js` | Sheet, Toast, Stepper, ProductImage |
-| `public/app/views/{stock,shopping,more,product-sheet,purchase-form}.js` | Ansichten |
-| `public/app/app.css` | gesamte Gestaltung |
-| `tests/app/*.test.mjs` | Tests |
+| `public/touch/vendor/preact-htm.js` | mitgelieferte Bibliothek samt Lizenzhinweis |
+| `public/touch/main.js` | Start, Navigation, Hash-Routen `#/stock`, `#/shopping`, `#/more` |
+| `public/touch/api.js` | Schnittstellenaufrufe und Fehler |
+| `public/touch/i18n.js` | Texte |
+| `public/touch/model/stock.js`, `public/touch/model/shopping.js`, `public/touch/model/format.js` | reine Logik |
+| `public/touch/ui.js` | Sheet, Toast, Stepper, ProductImage |
+| `public/touch/views/{stock,shopping,more,product-sheet,purchase-form}.js` | Ansichten |
+| `public/touch/app.css` | gesamte Gestaltung |
+| `tests/touch/*.test.mjs` | Tests |
 
 ---
 
 ### Task 1: Seite, Navigation und Schnittstelle
 
-**Files:** Create `controllers/AppController.php`, `views/app.blade.php`, `public/app/{main,api,i18n}.js`, `public/app/app.css`, `public/app/views/more.js`, `public/app/vendor/preact-htm.js`; Modify `routes.php`, `views/layout/default.blade.php`; Test `tests/app/api.test.mjs`, `tests/app/i18n.test.mjs`
+**Files:** Create `controllers/AppController.php`, `views/app.blade.php`, `public/touch/{main,api,i18n}.js`, `public/touch/app.css`, `public/touch/views/more.js`, `public/touch/vendor/preact-htm.js`; Modify `routes.php`, `views/layout/default.blade.php`; Test `tests/touch/api.test.mjs`, `tests/touch/i18n.test.mjs`
 
 **Interfaces (Produces):**
 - `window.GrocyApp = { baseUrl, classicBase, locale, currency, featureFlags, userSettings, version }`
@@ -82,7 +82,7 @@ test('error carries Grocy message', async () => {
 
 ### Task 2: Vorratslogik
 
-**Files:** Create `public/app/model/{stock,format}.js`; Test `tests/app/{stock,format}.test.mjs`
+**Files:** Create `public/touch/model/{stock,format}.js`; Test `tests/touch/{stock,format}.test.mjs`
 
 **Interfaces (Produces):**
 - `buildStockItems({ stock, products, missing, units, locations, today, dueSoonDays })` → `StockItem[]`
@@ -120,7 +120,7 @@ assert.equal(formatAmount(0.30000000000000004, 'de'), '0,3');
 
 ### Task 3: Vorratsansicht
 
-**Files:** Create `public/app/ui.js`, `public/app/views/stock.js`; Modify `public/app/{main,i18n}.js`, `public/app/app.css`; Test `tests/app/ui.test.mjs`
+**Files:** Create `public/touch/ui.js`, `public/touch/views/stock.js`; Modify `public/touch/{main,i18n}.js`, `public/touch/app.css`; Test `tests/touch/ui.test.mjs`
 
 **Interfaces:**
 - Consumes: `buildStockItems`, `filterStock`, `createApi`
@@ -143,7 +143,7 @@ assert.equal(pictureUrl('http://x', 'cookies.jpg'),
 
 ### Task 4: Buchen im Vorrat
 
-**Files:** Create `public/app/views/{product-sheet,purchase-form}.js`, `public/app/actions.js`; Modify `public/app/views/stock.js`, `public/app/{ui,i18n}.js`, `public/app/app.css`; Test `tests/app/actions.test.mjs`
+**Files:** Create `public/touch/views/{product-sheet,purchase-form}.js`, `public/touch/actions.js`; Modify `public/touch/views/stock.js`, `public/touch/{ui,i18n}.js`, `public/touch/app.css`; Test `tests/touch/actions.test.mjs`
 
 **Interfaces (Produces):**
 - `consume(api, id, amount)`, `open(api, id, amount)`, `purchase(api, id, { amount, dueDate, locationId })` → `{ transactionId }`
@@ -171,7 +171,7 @@ assert.equal(pictureUrl('http://x', 'cookies.jpg'),
 
 ### Task 5: Einkaufsliste
 
-**Files:** Create `public/app/model/shopping.js`, `public/app/views/shopping.js`; Modify `public/app/{main,actions,i18n}.js`, `public/app/app.css`; Test `tests/app/shopping.test.mjs`
+**Files:** Create `public/touch/model/shopping.js`, `public/touch/views/shopping.js`; Modify `public/touch/{main,actions,i18n}.js`, `public/touch/app.css`; Test `tests/touch/shopping.test.mjs`
 
 **Interfaces:**
 - Consumes: `PurchaseForm`, `addToList`, `formatAmount`, `unitName`
@@ -201,7 +201,7 @@ assert.equal(pictureUrl('http://x', 'cookies.jpg'),
 
 ### Task 6: Abschlussprüfung
 
-- [ ] **Step 1:** `node --test tests/app/*.test.mjs`, erwartet: alles PASS.
+- [ ] **Step 1:** `node --test tests/touch/*.test.mjs`, erwartet: alles PASS.
 - [ ] **Step 2:** Beide Bereiche bei 390, 820 und 1280 px, hell und dunkel, durchgehen und Bildschirmfotos sichern. Per Skript messen: keine sichtbare Tippfläche unter 48 × 48 px, kein Eingabefeld unter 16 px, kein Text unter 13 px, kein waagerechtes Scrollen, keine Konsolenfehler außer den erwarteten 404 für zu große Bilder.
 - [ ] **Step 3:** Nur mit Tastatur: Produkt öffnen, verbrauchen, schließen. Fokus bleibt sichtbar.
 - [ ] **Step 4:** Alte Seiten prüfen: `/stockoverview`, `/shoppinglist`, `/recipes` antworten mit `200`. `git diff --stat master` zeigt an bestehenden Dateien nur `routes.php` und `views/layout/default.blade.php`.

@@ -1,0 +1,54 @@
+import { html, render, useEffect, useState } from './vendor/preact-htm.js';
+import { createApi } from './api.js';
+import { createT } from './i18n.js';
+import { MoreView } from './views/more.js';
+
+const config = window.GrocyApp;
+const t = createT(config.locale);
+const api = createApi({
+	baseUrl: config.classicBase,
+	fetch: window.fetch.bind(window),
+	onUnauthorized: () => window.location.assign(config.classicBase + '/login')
+});
+
+const icons = {
+	stock: html`<path d="M4 4h16v16H4zM4 12h16M9 8h6M9 16h6"/>`,
+	more: html`<path d="M4 7h16M4 12h16M4 17h16"/>`
+};
+
+const areas = [
+	{ name: 'more', view: MoreView }
+];
+
+// "#/stock/12" => { name: "stock", id: "12" }
+function parseRoute()
+{
+	const [name, id = null] = window.location.hash.replace(/^#\/?/, '').split('/');
+	return { name: areas.some(area => area.name === name) ? name : areas[0].name, id };
+}
+
+function App()
+{
+	const [route, setRoute] = useState(parseRoute);
+
+	useEffect(() =>
+	{
+		const update = () => setRoute(parseRoute());
+		window.addEventListener('hashchange', update);
+		return () => window.removeEventListener('hashchange', update);
+	}, []);
+
+	const View = areas.find(area => area.name === route.name).view;
+
+	return html`
+		<nav class="nav" aria-label=${t('nav.label')}>
+			${areas.map(({ name }) => html`
+				<a key=${name} class="nav-link" href=${'#/' + name} aria-current=${name === route.name ? 'page' : null}>
+					<svg viewBox="0 0 24 24" aria-hidden="true">${icons[name]}</svg>
+					<span>${t('nav.' + name)}</span>
+				</a>`)}
+		</nav>
+		<main class="main"><${View} key=${route.name} api=${api} t=${t} config=${config} routeId=${route.id} /></main>`;
+}
+
+render(html`<${App} />`, document.getElementById('app'));
