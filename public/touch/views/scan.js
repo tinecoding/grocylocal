@@ -1,5 +1,5 @@
 import { html, useEffect, useRef, useState } from '../vendor/preact-htm.js';
-import { createProduct, linkBarcode, loadScannedProduct, lookupBarcode, purchase, undo } from '../actions.js';
+import { createProduct, linkBarcode, loadScannedProduct, lookupBarcode, purchase, undoPurchase } from '../actions.js';
 import { startCamera } from '../camera.js';
 import { errorText } from '../i18n.js';
 import { NEVER_EXPIRES, formatAmount, normalize, toIsoDate, toLocaleTag, unitName } from '../model/format.js';
@@ -126,7 +126,7 @@ function ScannedProduct({ result, base, api, t, config, showToast, onChanged, on
 		const { transactionId } = await purchase(api, item.id, { amount: Number((bought * factor).toFixed(6)), dueDate, locationId });
 		showToast({
 			text: t('toast.purchased', { amount: withUnit(bought, unit), name: item.name }),
-			undo: async () => { await undo(api, transactionId); await onChanged(); }
+			undo: async () => { await undoPurchase(api, item.id, transactionId); await onChanged(); }
 		});
 		setBuying(false);
 		await onChanged();

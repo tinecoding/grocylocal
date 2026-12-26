@@ -73,6 +73,8 @@ test('booking and opening limits', () =>
 test('parent products show the aggregated amount', () =>
 {
 	assert.equal(single(today, {}, { is_aggregated_amount: 1, amount: 0, amount_aggregated: 5 }).amount, 5);
+	const family = single(today, {}, { is_aggregated_amount: 1, amount: 3, amount_opened: 1, amount_aggregated: 5 });
+	assert.deepEqual([family.ownAmount, family.ownUnopened], [3, 2]);
 });
 
 test('dated products come first by date, then by name in German order', () =>

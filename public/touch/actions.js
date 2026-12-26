@@ -1,21 +1,59 @@
 import { NEVER_EXPIRES } from './model/format.js';
 import { calculateConversions } from './model/conversions.js';
-import { planBookings, subProducts } from './model/recipes.js';
+import { planAmount, planBookings, subProducts } from './model/recipes.js';
 import { barcodeVariants } from './model/scan.js';
 import { trackedTime } from './model/today.js';
 
 const transactionOf = bookings => ({ transactionId: bookings[0].transaction_id });
 
-export async function consume(api, productId, amount)
+export async function consume(api, item, amount)
 {
-	return transactionOf(await api.post(`/stock/products/${productId}/consume`, {
-		amount, transaction_type: 'consume', spoiled: false, allow_subproduct_substitution: true
-	}));
+	const book = (productId, value, options) => api.post(`/stock/products/${productId}/consume`, {
+		amount: value, transaction_type: 'consume', spoiled: false, ...options
+	});
+	const bookings = amount > item.ownAmount ? await planFamily(api, item, amount) : null;
+
+	return bookings
+		? bookEach(api, bookings, (productId, value) => book(productId, value, { exact_amount: true }))
+		: { transactions: [transactionOf(await book(item.id, amount, { allow_subproduct_substitution: true })).transactionId] };
 }
 
-export async function open(api, productId, amount)
+export async function open(api, item, amount)
 {
-	return transactionOf(await api.post(`/stock/products/${productId}/open`, { amount, allow_subproduct_substitution: true }));
+	const book = (productId, value, options) => api.post(`/stock/products/${productId}/open`, { amount: value, ...options });
+	const bookings = amount > item.ownUnopened ? await planFamily(api, item, amount, true) : null;
+
+	return bookings
+		? bookEach(api, bookings, book)
+		: { transactions: [transactionOf(await book(item.id, amount, { allow_subproduct_substitution: true })).transactionId] };
+}
+
+// Grocy refuses to book more than the own stock of a product, even when its sub products would cover it
+async function planFamily(api, { id, product }, amount, onlyUnopened = false)
+{
+	const [children, stock] = await Promise.all([api.get('/objects/products' + where(`parent_product_id=${id}`)), api.get('/stock')]);
+	const products = [product, ...children.filter(child => !onlyUnopened || (child.disable_open !== 1 && child.enable_tare_weight_handling !== 1))];
+	const rows = onlyUnopened ? stock.map(row => ({ ...row, amount: row.amount - row.amount_opened })) : stock;
+	return planAmount(id, amount, { products, stock: rows, conversions: await loadSubProductConversions(api, [id], products, rows) });
+}
+
+// Returns the transactions, the last one first
+async function bookEach(api, bookings, book)
+{
+	const transactions = [];
+	try
+	{
+		for (const { productId, amount } of bookings)
+		{
+			transactions.unshift(transactionOf(await book(productId, amount)).transactionId);
+		}
+		return { transactions };
+	}
+	catch (error)
+	{
+		await undoAll(api, transactions);
+		throw error;
+	}
 }
 
 export async function purchase(api, productId, { amount, dueDate, locationId })
@@ -28,6 +66,47 @@ export async function purchase(api, productId, { amount, dueDate, locationId })
 export function undo(api, transactionId)
 {
 	return api.post(`/stock/transactions/${transactionId}/undo`);
+}
+
+export async function undoAll(api, transactions)
+{
+	for (const transactionId of transactions)
+	{
+		await undo(api, transactionId);
+	}
+}
+
+// Grocy merges equal purchases of the same day into one entry and its undo would delete all of it
+export async function undoPurchase(api, productId, transactionId)
+{
+	const [bookings, allEntries] = await Promise.all([
+		api.get(`/stock/transactions/${transactionId}`),
+		api.get(`/stock/products/${productId}/entries`)
+	]);
+	const { stock_id: stockId, amount: bought } = bookings[0];
+	const entries = allEntries.filter(entry => entry.stock_id === stockId);
+	const total = entries.reduce((sum, entry) => sum + entry.amount, 0);
+	if (total - bought < 1e-6)
+	{
+		return undo(api, transactionId);
+	}
+
+	const entry = entries.sort((a, b) => a.open - b.open).find(candidate => candidate.amount - bought > 1e-6);
+	if (!entry)
+	{
+		return api.post(`/stock/products/${productId}/consume`, {
+			amount: bought, transaction_type: 'consume', spoiled: false, exact_amount: true, stock_entry_id: stockId
+		});
+	}
+
+	return editEntry(api, entry, { amount: Number((entry.amount - bought).toFixed(6)) });
+}
+
+function editEntry(api, { id, amount, price, location_id, shopping_location_id, purchased_date, note, open: isOpen, best_before_date }, changes)
+{
+	return api.put(`/stock/entry/${id}`, {
+		amount, price, location_id, shopping_location_id, purchased_date, note, open: isOpen === 1, best_before_date, ...changes
+	});
 }
 
 // Grocy's own endpoint raises the amount of an existing entry, but drops its note and leaves it marked as done
@@ -136,10 +215,7 @@ export async function dropDueDates(api, productId)
 		}
 
 		edited.add(entry.id);
-		const { amount, price, location_id, shopping_location_id, purchased_date, note, open: isOpen } = entry;
-		await api.put(`/stock/entry/${entry.id}`, {
-			amount, price, location_id, shopping_location_id, purchased_date, note, open: isOpen === 1, best_before_date: NEVER_EXPIRES
-		});
+		await editEntry(api, entry, { best_before_date: NEVER_EXPIRES });
 	}
 }
 
@@ -266,13 +342,18 @@ export async function createProduct(api, { code, data, progress })
 export async function loadBookings(api, positions, products)
 {
 	const stock = await api.get('/stock');
-	const converted = positions.flatMap(position =>
-	{
-		const unitId = products.find(product => product.id === position.product_id)?.qu_id_stock;
-		return subProducts(products, position.product_id).filter(product => product.qu_id_stock !== unitId && stock.some(row => row.product_id === product.id));
-	});
-	const conversions = converted.length > 0 ? await calculateConversions(api, converted.map(product => product.id), converted.map(product => product.qu_id_stock)) : [];
+	const conversions = await loadSubProductConversions(api, positions.map(position => position.product_id), products, stock);
 	return planBookings(positions, { products, stock, conversions });
+}
+
+function loadSubProductConversions(api, productIds, products, stock)
+{
+	const converted = productIds.flatMap(productId =>
+	{
+		const unitId = products.find(product => product.id === productId)?.qu_id_stock;
+		return subProducts(products, productId).filter(product => product.qu_id_stock !== unitId && stock.some(row => row.product_id === product.id));
+	});
+	return converted.length > 0 ? calculateConversions(api, converted.map(product => product.id), converted.map(product => product.qu_id_stock)) : [];
 }
 
 // Returns what undoCooking needs, the last transaction first
@@ -315,10 +396,7 @@ export async function undoCooking(api, { transactions, produced })
 			amount: produced.amount, transaction_type: 'consume', spoiled: false, exact_amount: true, stock_entry_id: produced.stockId
 		});
 	}
-	for (const transactionId of transactions)
-	{
-		await undo(api, transactionId);
-	}
+	await undoAll(api, transactions);
 }
 
 export async function addMissingToList(api, missing, products, listId)

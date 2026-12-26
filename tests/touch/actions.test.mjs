@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addToList, consume, once, open, purchase, restoreListItem, storeListItem, undo } from '../../public/touch/actions.js';
+import { addToList, consume, once, open, purchase, restoreListItem, storeListItem, undo, undoAll, undoPurchase } from '../../public/touch/actions.js';
 
 function fakeApi(responses = {})
 {
@@ -18,15 +18,106 @@ function fakeApi(responses = {})
 	return { calls, get: handler('GET'), post: handler('POST'), put: handler('PUT'), del: handler('DELETE') };
 }
 
+const stockItem = { id: 7, ownAmount: 2, ownUnopened: 2, product: { id: 7, active: 1, qu_id_stock: 1 } };
+
 test('consume and open post the amount and return the transaction', async () =>
 {
 	const api = fakeApi();
-	assert.deepEqual(await consume(api, 7, 2), { transactionId: 'abc' });
-	await open(api, 7, 1);
+	assert.deepEqual(await consume(api, stockItem, 2), { transactions: ['abc'] });
+	await open(api, stockItem, 1);
 	assert.deepEqual(api.calls, [
 		['POST', '/stock/products/7/consume', { amount: 2, transaction_type: 'consume', spoiled: false, allow_subproduct_substitution: true }],
 		['POST', '/stock/products/7/open', { amount: 1, allow_subproduct_substitution: true }]
 	]);
+});
+
+const children = 'GET /objects/products?query%5B%5D=parent_product_id%3D7';
+const familyApi = (extra = {}) => fakeApi({
+	[children]: [
+		{ id: 8, active: 1, parent_product_id: 7, qu_id_stock: 1 },
+		{ id: 9, active: 1, parent_product_id: 7, qu_id_stock: 1, disable_open: 1 },
+		{ id: 10, active: 1, parent_product_id: 7, qu_id_stock: 1 }
+	],
+	'GET /stock': [
+		{ product_id: 7, amount: 2, amount_opened: 1, best_before_date: '2027-01-01' },
+		{ product_id: 8, amount: 3, amount_opened: 2, best_before_date: '2027-01-02' },
+		{ product_id: 9, amount: 1, amount_opened: 0, best_before_date: '2027-01-03' },
+		{ product_id: 10, amount: 5, amount_opened: 0, best_before_date: '2027-01-04' }
+	],
+	'POST /stock/products/7/consume': [{ transaction_id: 't7' }],
+	'POST /stock/products/8/consume': [{ transaction_id: 't8' }],
+	'POST /stock/products/7/open': [{ transaction_id: 'o7' }],
+	'POST /stock/products/8/open': [{ transaction_id: 'o8' }],
+	'POST /stock/products/10/open': [{ transaction_id: 'o10' }],
+	...extra
+});
+const posts = api => api.calls.filter(([method]) => method === 'POST').map(([, path, body]) => [path, body?.amount]);
+
+test('consume books sub products themselves when the own stock is not enough', async () =>
+{
+	const api = familyApi();
+	assert.deepEqual(await consume(api, stockItem, 4), { transactions: ['t8', 't7'] });
+	assert.deepEqual(posts(api), [['/stock/products/7/consume', 2], ['/stock/products/8/consume', 2]]);
+	assert.equal(api.calls.at(-1)[2].exact_amount, true);
+});
+
+test('open skips opened stock and sub products which cannot be opened', async () =>
+{
+	const api = familyApi();
+	assert.deepEqual(await open(api, { ...stockItem, ownUnopened: 1 }, 4), { transactions: ['o10', 'o8', 'o7'] });
+	assert.deepEqual(posts(api), [['/stock/products/7/open', 1], ['/stock/products/8/open', 1], ['/stock/products/10/open', 2]]);
+});
+
+test('nothing is booked partially: a failing booking takes the others back, too little stock is left to Grocy', async () =>
+{
+	const failing = familyApi({ 'POST /stock/products/8/consume': new Error('no') });
+	await assert.rejects(consume(failing, stockItem, 4), /no/);
+	assert.deepEqual(posts(failing).at(-1), ['/stock/transactions/t7/undo', undefined]);
+
+	const short = familyApi();
+	await consume(short, stockItem, 99);
+	assert.deepEqual(posts(short), [['/stock/products/7/consume', 99]]);
+});
+
+test('undoAll takes back every transaction in the given order', async () =>
+{
+	const api = fakeApi();
+	await undoAll(api, ['b', 'a']);
+	assert.deepEqual(posts(api).map(([path]) => path), ['/stock/transactions/b/undo', '/stock/transactions/a/undo']);
+});
+
+const purchaseApi = entries => fakeApi({
+	'GET /stock/transactions/abc': [{ stock_id: 's1', amount: 2 }],
+	'GET /stock/products/7/entries': entries
+});
+const stockEntry = (id, amount, extra = {}) => ({
+	id, stock_id: 's1', amount, price: 1.5, location_id: 2, shopping_location_id: null, purchased_date: '2026-12-26', note: 'x', open: 0, best_before_date: '2027-01-01', ...extra
+});
+
+test('undoing a purchase uses the undo of Grocy when the entry holds nothing else', async () =>
+{
+	for (const entries of [[stockEntry(1, 2), stockEntry(2, 9, { stock_id: 's2' })], [stockEntry(1, 1)], []])
+	{
+		const api = purchaseApi(entries);
+		await undoPurchase(api, 7, 'abc');
+		assert.deepEqual(posts(api), [['/stock/transactions/abc/undo', undefined]]);
+	}
+});
+
+test('undoing a purchase which Grocy merged with another one only takes its own amount', async () =>
+{
+	const api = purchaseApi([stockEntry(1, 3, { open: 1 }), stockEntry(2, 5)]);
+	await undoPurchase(api, 7, 'abc');
+	assert.deepEqual(posts(api), []);
+	const { id, stock_id, ...unchanged } = stockEntry(2, 5);
+	assert.deepEqual(api.calls.at(-1), ['PUT', '/stock/entry/2', { ...unchanged, amount: 3, open: false }]);
+});
+
+test('undoing a merged purchase spread over several entries never deletes the rest', async () =>
+{
+	const api = purchaseApi([stockEntry(1, 1, { open: 1 }), stockEntry(2, 2)]);
+	await undoPurchase(api, 7, 'abc');
+	assert.deepEqual(api.calls.at(-1), ['POST', '/stock/products/7/consume', { amount: 2, transaction_type: 'consume', spoiled: false, exact_amount: true, stock_entry_id: 's1' }]);
 });
 
 test('purchase posts date and location', async () =>

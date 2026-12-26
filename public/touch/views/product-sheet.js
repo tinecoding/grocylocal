@@ -1,5 +1,5 @@
 import { html, useRef, useState } from '../vendor/preact-htm.js';
-import { addToList, consume, dropDueDates, open, purchase, undo } from '../actions.js';
+import { addToList, consume, dropDueDates, open, purchase, undoAll, undoPurchase } from '../actions.js';
 import { editableAmount, formatAmount, limitToStock, parseAmount, unitName } from '../model/format.js';
 import { currentListId } from '../model/shopping.js';
 import { dueText } from '../model/stock.js';
@@ -24,13 +24,13 @@ export function useProductSheet({ area, keepOpen, api, reload, showToast })
 		}
 	};
 
-	const onBooked = async ({ text, transactionId }) =>
+	const onBooked = async ({ text, undo }) =>
 	{
 		if (!keepOpen)
 		{
 			close();
 		}
-		showToast({ text, undo: transactionId && (async () => { await undo(api, transactionId); await reload(); }) });
+		showToast({ text, undo: undo && (async () => { await undo(); await reload(); }) });
 		await reload();
 	};
 
@@ -74,7 +74,7 @@ export function ProductDetails({ item, locations, api, t, config, onBooked })
 		{
 			const { transactionId } = await purchase(api, item.id, data);
 			setMode('details');
-			await onBooked({ text: t('toast.purchased', { amount: withUnit(data.amount), name: item.name }), transactionId });
+			await onBooked({ text: t('toast.purchased', { amount: withUnit(data.amount), name: item.name }), undo: () => undoPurchase(api, item.id, transactionId) });
 		};
 
 		return html`
@@ -84,8 +84,8 @@ export function ProductDetails({ item, locations, api, t, config, onBooked })
 
 	const book = (action, message) => () => run(async () =>
 	{
-		const { transactionId } = await action(api, item.id, amount);
-		await onBooked({ text: t(message, { amount: withUnit(amount), name: item.name }), transactionId });
+		const { transactions } = await action(api, item, amount);
+		await onBooked({ text: t(message, { amount: withUnit(amount), name: item.name }), undo: () => undoAll(api, transactions) });
 	});
 	const list = () => run(async () =>
 	{

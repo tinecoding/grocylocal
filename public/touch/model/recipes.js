@@ -122,11 +122,24 @@ export const subProducts = (products, productId) => products.filter(product => p
 
 // Grocy refuses to take a product that is only in stock as sub products, so each one is booked itself.
 // The amounts are in the stock unit of the booked product.
-export function planBookings(positions, { products, stock, conversions })
+export function planBookings(positions, data)
+{
+	return distribute(positions, data).bookings;
+}
+
+// Null when there is not enough in stock
+export function planAmount(productId, amount, data)
+{
+	const { bookings, shortage } = distribute([{ product_id: productId, recipe_amount: amount }], data);
+	return shortage > amount * 1e-6 ? null : bookings;
+}
+
+function distribute(positions, { products, stock, conversions })
 {
 	const productsById = new Map(products.map(product => [product.id, product]));
 	const rows = new Map(stock.map(row => [row.product_id, row]));
 	const taken = new Map();
+	let shortage = 0;
 
 	for (const position of positions.filter(({ only_check_single_unit_in_stock: single }) => single !== 1))
 	{
@@ -154,9 +167,10 @@ export function planBookings(positions, { products, stock, conversions })
 			taken.set(id, wanted >= available ? rows.get(id).amount : before + wanted);
 			needed = wanted > available ? (wanted - available) / factor : 0;
 		}
+		shortage += needed;
 	}
 
-	return [...taken].map(([productId, amount]) => ({ productId, amount }));
+	return { bookings: [...taken].map(([productId, amount]) => ({ productId, amount })), shortage };
 }
 
 const SKIPPED = ['SCRIPT', 'STYLE', 'TEMPLATE', 'NOSCRIPT', 'IFRAME'];

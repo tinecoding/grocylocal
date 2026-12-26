@@ -1,5 +1,5 @@
 import { html, useCallback, useEffect, useRef, useState } from '../vendor/preact-htm.js';
-import { addToList, restoreListItem, storeListItem, undo } from '../actions.js';
+import { addToList, restoreListItem, storeListItem, undoPurchase } from '../actions.js';
 import { errorText } from '../i18n.js';
 import { createLoader } from '../loader.js';
 import { loadConversions } from '../model/conversions.js';
@@ -182,7 +182,7 @@ export function ShoppingView({ api, t, config, showToast })
 			isError: Boolean(removeError),
 			undo: async () =>
 			{
-				await undo(api, transactionId);
+				await undoPurchase(api, item.entry.product_id, transactionId);
 				if (!removeError)
 				{
 					await restoreListItem(api, item.entry);
