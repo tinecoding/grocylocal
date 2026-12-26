@@ -8,6 +8,13 @@ $appConfig = [
 	'userSettings' => $userSettings,
 	'version' => $version
 ];
+
+// Modules import each other by plain address, the import map adds the version to all of them
+$importMap = ['imports' => []];
+foreach ($touchScripts as $script)
+{
+	$importMap['imports'][$U($script, true)] = $U($script . '?v=', true) . $touchVersion;
+}
 @endphp
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', GROCY_LOCALE) }}"
@@ -29,13 +36,16 @@ $appConfig = [
 		crossorigin="use-credentials"
 		href="{{ $U('/manifest') . '?data=' . base64_encode('App#' . $U('/app')) }}">
 	<title>Grocy</title>
-	<link href="{{ $U('/touch/app.css?v=', true) }}{{ $version }}"
+	<link href="{{ $U('/touch/app.css?v=', true) }}{{ $touchVersion }}"
 		rel="stylesheet">
 	<script>
 		window.GrocyApp = {!! json_encode($appConfig, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!};
 	</script>
+	<script type="importmap">
+		{!! json_encode($importMap, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!}
+	</script>
 	<script type="module"
-		src="{{ $U('/touch/main.js?v=', true) }}{{ $version }}"></script>
+		src="{{ $U('/touch/main.js?v=', true) }}{{ $touchVersion }}"></script>
 </head>
 
 <body>
