@@ -131,6 +131,16 @@ Jede Etappe bekommt einen eigenen Plan. Ein Bereich erscheint erst in der Naviga
 - **Unbekannt:** Suche über Grocys Open-Food-Facts-Anbindung, danach kurzes Produktformular. Angelegt wird erst beim Speichern.
 - Erkennung mit zxing-wasm, lokal ausgeliefert.
 
+## Etappe 3 im Detail: Rezepte
+
+- **Liste:** „Jetzt kochbar“, „Es fehlt wenig“ (1–2 Produkte), „Es fehlt mehr“. Suche nach Rezept oder Zutat. Karten funktionieren auch ohne Bild.
+- **Rezeptseite:** Portionen ändern (wird in Grocy gespeichert), Zutaten, Zubereitung, Link zum Original, Foto aufnehmen, Fehlendes auf die Einkaufsliste.
+- **Kochansicht:** ohne Navigation, Bildschirm bleibt an, Zutaten und Schritte zum Abhaken. Die Haken überstehen ein Neuladen.
+- **Beschreibungen** werden in Überschriften, Schritte und Quelle zerlegt. Ihr HTML gelangt nie in die Seite.
+- **Abbuchen:** jedes Produkt einzeln, weil Grocy ein Rezept ablehnt, sobald eine Zutat nur als Unterprodukt vorrätig ist. Schlägt eine Buchung fehl, werden die vorigen zurückgenommen.
+- **Rückgängig:** Hergestellte Produkte kann Grocy nicht zurücknehmen, deshalb wird genau dieser Bestand wieder ausgebucht.
+- Rezepte anlegen und bearbeiten bleibt in der klassischen Ansicht.
+
 ## Technische Festlegungen **(Vorschlag)**
 
 - Preact mit htm als eine mitgelieferte Datei, kein Build-Schritt. Nach dem Speichern reicht Neuladen, und `package.json` bleibt unverändert.

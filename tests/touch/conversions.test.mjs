@@ -28,9 +28,9 @@ test('the general conversion is used for products without own ones', async () =>
 	assert.deepEqual(await load([{ product_id: 2, qu_id: 5 }], [general, own]), { found: [{ ...general, product_id: 2 }], paths: [] });
 });
 
-test('Grocy calculates the rest, once per product', async () =>
+test('Grocy calculates the rest in a single request', async () =>
 {
-	const { found, paths } = await load([{ product_id: 1, qu_id: 6 }, { product_id: 1, qu_id: 7 }], [own, { ...general, to_qu_id: 6 }]);
-	assert.deepEqual(paths, ['/objects/quantity_unit_conversions_resolved?query[]=product_id%3D1']);
+	const { found, paths } = await load([{ product_id: 1, qu_id: 6 }, { product_id: 1, qu_id: 7 }, { product_id: 2, qu_id: 7 }], [own, { ...general, to_qu_id: 6 }]);
+	assert.deepEqual(paths.map(decodeURIComponent), ['/objects/quantity_unit_conversions_resolved?query[]=product_id§^1$|^2$&query[]=to_qu_id§^6$|^7$']);
 	assert.equal(found.length, 1);
 });

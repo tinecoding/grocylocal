@@ -1,4 +1,6 @@
 import { NEVER_EXPIRES } from './model/format.js';
+import { calculateConversions } from './model/conversions.js';
+import { planBookings, subProducts } from './model/recipes.js';
 import { barcodeVariants } from './model/scan.js';
 import { trackedTime } from './model/today.js';
 
@@ -259,4 +261,84 @@ export async function createProduct(api, { code, data, progress })
 
 	await linkBarcode(api, progress.productId, code, data.unitId);
 	return progress.productId;
+}
+
+export async function loadBookings(api, positions, products)
+{
+	const stock = await api.get('/stock');
+	const converted = positions.flatMap(position =>
+	{
+		const unitId = products.find(product => product.id === position.product_id)?.qu_id_stock;
+		return subProducts(products, position.product_id).filter(product => product.qu_id_stock !== unitId && stock.some(row => row.product_id === product.id));
+	});
+	const conversions = converted.length > 0 ? await calculateConversions(api, converted.map(product => product.id), converted.map(product => product.qu_id_stock)) : [];
+	return planBookings(positions, { products, stock, conversions });
+}
+
+// Returns what undoCooking needs, the last transaction first
+export async function cookRecipe(api, { id, name, productId, servings }, bookings)
+{
+	const transactions = [];
+	try
+	{
+		const costs = productId ? await api.get(`/recipes/${id}/fulfillment`) : null;
+		for (const booking of bookings)
+		{
+			const [{ transaction_id: transactionId }] = await api.post(`/stock/products/${booking.productId}/consume`, {
+				amount: booking.amount, transaction_type: 'consume', spoiled: false, exact_amount: true, recipe_id: id
+			});
+			transactions.unshift(transactionId);
+		}
+		if (!productId)
+		{
+			return { transactions, produced: null };
+		}
+
+		const [{ stock_id: stockId }] = await api.post(`/stock/products/${productId}/add`, {
+			amount: servings, transaction_type: 'self-production', price: costs.costs_per_serving, note: name
+		});
+		return { transactions, produced: { productId, amount: servings, stockId } };
+	}
+	catch (error)
+	{
+		await undoCooking(api, { transactions, produced: null });
+		throw error;
+	}
+}
+
+export async function undoCooking(api, { transactions, produced })
+{
+	if (produced)
+	{
+		// Grocy has no undo for produced products
+		await api.post(`/stock/products/${produced.productId}/consume`, {
+			amount: produced.amount, transaction_type: 'consume', spoiled: false, exact_amount: true, stock_entry_id: produced.stockId
+		});
+	}
+	for (const transactionId of transactions)
+	{
+		await undo(api, transactionId);
+	}
+}
+
+export async function addMissingToList(api, missing, products, listId)
+{
+	for (const { productId, toOrder, single, unitId } of missing)
+	{
+		const stockUnitId = products.find(product => product.id === productId)?.qu_id_stock;
+		let amount = toOrder;
+		if (single && unitId !== stockUnitId)
+		{
+			const conversions = await api.get('/objects/quantity_unit_conversions_resolved' + where(`product_id=${productId}`));
+			amount *= conversions.find(entry => entry.from_qu_id === unitId && entry.to_qu_id === stockUnitId)?.factor ?? 1;
+		}
+		await addToList(api, productId, amount, listId);
+	}
+}
+
+// Grocy never overwrites pictures, so every picture needs its own name
+export async function setRecipePicture(api, recipeId, blob, fileName)
+{
+	await api.putFile(`/files/recipepictures/${encodeURIComponent(btoa(fileName))}`, blob);
+	await api.put(`/objects/recipes/${recipeId}`, { picture_file_name: fileName });
 }

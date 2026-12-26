@@ -3,10 +3,16 @@ import { errorText } from './i18n.js';
 import { editableAmount, stepAmount } from './model/format.js';
 import { html, useEffect, useLayoutEffect, useRef, useState } from './vendor/preact-htm.js';
 
-export function pictureUrl(baseUrl, fileName)
+export function pictureUrl(baseUrl, fileName, { folder = 'productpictures', width = 200 } = {})
 {
+	// Some imports store the address of a picture instead of a file
+	if (/^https?:\/\//i.test(fileName))
+	{
+		return fileName;
+	}
+
 	const base64 = btoa(String.fromCharCode(...new TextEncoder().encode(fileName)));
-	return `${baseUrl}/api/files/productpictures/${encodeURIComponent(base64)}?force_serve_as=picture&best_fit_width=200`;
+	return `${baseUrl}/api/files/${folder}/${encodeURIComponent(base64)}${width ? `?force_serve_as=picture&best_fit_width=${width}` : ''}`;
 }
 
 export function initial(name)
