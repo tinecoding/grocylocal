@@ -542,3 +542,10 @@ h3 {
 		background: var(--page);
 	}
 }
+
+@media (min-width: 700px) and (max-width: 1099.98px) {
+	.stock-row .picture {
+		width: 48px;
+		height: 48px;
+	}
+}
