@@ -1,8 +1,9 @@
 import { html, useCallback, useEffect, useRef, useState } from '../vendor/preact-htm.js';
 import { addToList, restoreListItem, storeListItem, undo } from '../actions.js';
 import { errorText } from '../i18n.js';
+import { createLoader } from '../loader.js';
 import { formatAmount, unitName } from '../model/format.js';
-import { buildShoppingList, currentListId, findProduct, rememberListId, suggestProducts } from '../model/shopping.js';
+import { buildShoppingList, currentListId, findProduct, pickList, rememberListId, suggestProducts } from '../model/shopping.js';
 import { Sheet, useAction } from '../ui.js';
 import { PurchaseForm } from './purchase-form.js';
 
@@ -47,6 +48,7 @@ export function ShoppingView({ api, t, config, showToast })
 	const [confirming, setConfirming] = useState(false);
 	const saving = useRef(new Set());
 	const input = useRef(null);
+	const [loader] = useState(() => createLoader(() => loadShopping(api)));
 	const adding = useAction(t);
 	const clearing = useAction(t);
 
@@ -54,7 +56,12 @@ export function ShoppingView({ api, t, config, showToast })
 	{
 		try
 		{
-			setData(await loadShopping(api));
+			await loader.run(loaded =>
+			{
+				setData(loaded);
+				// The product details add to the remembered list, so it has to exist
+				rememberListId(pickList(loaded.lists, currentListId()).id);
+			});
 			setError(null);
 		}
 		catch (reason)
@@ -85,7 +92,7 @@ export function ShoppingView({ api, t, config, showToast })
 			${errorBox ?? html`<p class="notice" role="status">${t('shopping.loading')}</p>`}`;
 	}
 
-	const list = data.lists.find(entry => entry.id === chosenListId) ?? data.lists[0];
+	const list = pickList(data.lists, chosenListId);
 	const { sections, done } = buildShoppingList({ ...data, listId: list.id });
 	const suggestions = suggestProducts(data.products, text);
 
@@ -105,6 +112,7 @@ export function ShoppingView({ api, t, config, showToast })
 		}
 
 		saving.current.add(item.id);
+		loader.changed();
 		const value = item.done ? 0 : 1;
 		setDone(item.id, value);
 		try
@@ -119,6 +127,7 @@ export function ShoppingView({ api, t, config, showToast })
 		finally
 		{
 			saving.current.delete(item.id);
+			loader.changed();
 		}
 	};
 

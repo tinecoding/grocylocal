@@ -13,6 +13,11 @@ export function rememberListId(listId)
 	window.localStorage.setItem(LIST_KEY, String(listId));
 }
 
+export function pickList(lists, listId)
+{
+	return lists.find(list => list.id === listId) ?? lists[0];
+}
+
 const byTitle = (a, b) => a.title.localeCompare(b.title, 'de');
 
 export function buildShoppingList({ items, products, groups, units, conversions, listId })

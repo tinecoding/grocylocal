@@ -1,6 +1,7 @@
 import { html, useCallback, useEffect, useRef, useState } from '../vendor/preact-htm.js';
 import { undo } from '../actions.js';
 import { errorText } from '../i18n.js';
+import { createLoader } from '../loader.js';
 import { formatAmount, toIsoDate, unitName } from '../model/format.js';
 import { buildStockItems, dueText, filterStock } from '../model/stock.js';
 import { ProductImage, Sheet, useMediaQuery } from '../ui.js';
@@ -59,12 +60,13 @@ export function StockView({ api, t, config, routeId, showToast })
 	const [locationId, setLocationId] = useState(null);
 	const wide = useMediaQuery('(min-width: 1100px)');
 	const openedFromList = useRef(false);
+	const [loader] = useState(() => createLoader(() => loadStock(api, config)));
 
 	const reload = useCallback(async () =>
 	{
 		try
 		{
-			setData(await loadStock(api, config));
+			await loader.run(setData);
 			setError(null);
 		}
 		catch (reason)

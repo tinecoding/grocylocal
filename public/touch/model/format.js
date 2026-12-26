@@ -49,3 +49,9 @@ export function stepAmount(text, direction, step)
 	const next = round(current + direction * step);
 	return next > 0 ? next : current || step;
 }
+
+// Amounts are shown with four decimals, so the whole stock may look slightly larger than it is
+export function limitToStock(amount, stock)
+{
+	return amount !== null && Math.abs(amount - stock) < 0.0001 ? stock : amount;
+}

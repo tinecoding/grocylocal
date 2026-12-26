@@ -1,6 +1,6 @@
 import { html, useState } from '../vendor/preact-htm.js';
 import { addToList, consume, open, purchase } from '../actions.js';
-import { editableAmount, formatAmount, parseAmount, unitName } from '../model/format.js';
+import { editableAmount, formatAmount, limitToStock, parseAmount, unitName } from '../model/format.js';
 import { currentListId } from '../model/shopping.js';
 import { dueText } from '../model/stock.js';
 import { AmountInput, ProductImage, useAction } from '../ui.js';
@@ -10,9 +10,9 @@ export function ProductDetails({ item, locations, api, t, config, onBooked })
 {
 	const flags = config.featureFlags;
 	const [mode, setMode] = useState('details');
-	const [text, setText] = useState(editableAmount(item.quickConsume, config.locale));
+	const [text, setText] = useState(editableAmount(item.amount > 0 ? Math.min(item.quickConsume, item.amount) : item.quickConsume, config.locale));
 	const { busy, error, run } = useAction(t);
-	const amount = parseAmount(text);
+	const amount = limitToStock(parseAmount(text), item.amount);
 	const withUnit = value => `${formatAmount(value, config.locale)} ${unitName(item.unit, value)}`;
 
 	const facts = [

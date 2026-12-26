@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildShoppingList, findProduct, suggestProducts } from '../../public/touch/model/shopping.js';
+import { buildShoppingList, findProduct, pickList, suggestProducts } from '../../public/touch/model/shopping.js';
 
 const products = [
 	{ id: 1, name: 'Tomaten', active: 1, product_group_id: 2, qu_id_stock: 3 },
@@ -66,4 +66,11 @@ test('findProduct needs the full name', () =>
 	assert.equal(findProduct(products, ' brot ').id, 5);
 	assert.equal(findProduct(products, 'bro'), undefined);
 	assert.equal(findProduct(products, 'Altes Brot'), undefined);
+});
+
+test('pickList falls back to the first list when the chosen one is gone', () =>
+{
+	const lists = [{ id: 1 }, { id: 4 }];
+	assert.equal(pickList(lists, 4).id, 4);
+	assert.equal(pickList(lists, 77).id, 1);
 });

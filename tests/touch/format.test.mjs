@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { editableAmount, formatAmount, parseAmount, stepAmount, toIsoDate, unitName } from '../../public/touch/model/format.js';
+import { editableAmount, formatAmount, limitToStock, parseAmount, stepAmount, toIsoDate, unitName } from '../../public/touch/model/format.js';
 
 test('parseAmount accepts comma and point, rejects anything not positive', () =>
 {
@@ -48,4 +48,12 @@ test('editableAmount uses the decimal sign of the language and no grouping', () 
 {
 	assert.equal(editableAmount(2000.5, 'de'), '2000,5');
 	assert.equal(editableAmount(2000.5, 'en'), '2000.5');
+});
+
+test('limitToStock treats a rounded amount as the whole stock', () =>
+{
+	assert.equal(limitToStock(0.6667, 2 / 3), 2 / 3);
+	assert.equal(limitToStock(2, 1), 2);
+	assert.equal(limitToStock(0.5, 1), 0.5);
+	assert.equal(limitToStock(null, 1), null);
 });
