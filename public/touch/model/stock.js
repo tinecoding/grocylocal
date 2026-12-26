@@ -1,12 +1,8 @@
-import { normalize, toLocaleTag } from './format.js';
+import { DAY, normalize, toDays, toLocaleTag } from './format.js';
 
 export const NEVER_EXPIRES = '2999-12-31';
 
-const DAY = 24 * 60 * 60 * 1000;
 const DUE_TYPE_EXPIRATION = 2;
-
-// ISO dates are parsed as UTC, so clock changes never shift a day
-const toDays = isoDate => Date.parse(isoDate) / DAY;
 
 function getStatus(product, amount, daysLeft, dueSoonDays)
 {

@@ -1,6 +1,7 @@
 import { html, render, useEffect, useState } from './vendor/preact-htm.js';
 import { createApi } from './api.js';
 import { createT } from './i18n.js';
+import { TodayView } from './views/today.js';
 import { StockView } from './views/stock.js';
 import { useToast } from './ui.js';
 import { ShoppingView } from './views/shopping.js';
@@ -15,12 +16,14 @@ const api = createApi({
 });
 
 const icons = {
+	today: html`<path d="M5 5h14v15H5zM5 10h14M9 3v4M15 3v4M9.5 14.5l2 2 3.5-3.5"/>`,
 	stock: html`<path d="M4 4h16v16H4zM4 12h16M9 8h6M9 16h6"/>`,
 	shopping: html`<path d="M3 4h2l2.5 11h10L20 7H6"/><circle cx="9" cy="19.5" r="1"/><circle cx="16" cy="19.5" r="1"/>`,
 	more: html`<path d="M4 7h16M4 12h16M4 17h16"/>`
 };
 
 const areas = [
+	{ name: 'today', view: TodayView },
 	{ name: 'stock', view: StockView, flag: 'GROCY_FEATURE_FLAG_STOCK' },
 	{ name: 'shopping', view: ShoppingView, flag: 'GROCY_FEATURE_FLAG_SHOPPINGLIST' },
 	{ name: 'more', view: MoreView }

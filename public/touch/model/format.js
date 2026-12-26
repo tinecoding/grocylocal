@@ -1,5 +1,10 @@
 export const toLocaleTag = locale => locale.replace('_', '-');
 
+export const DAY = 24 * 60 * 60 * 1000;
+
+// ISO dates are parsed as UTC, so clock changes never shift a day
+export const toDays = isoDate => Date.parse(isoDate) / DAY;
+
 // Makes searching ignore case, accents and umlauts
 export const normalize = text => text.trim().toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '');
 

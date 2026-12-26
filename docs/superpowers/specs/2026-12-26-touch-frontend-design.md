@@ -114,6 +114,15 @@ Jede Etappe bekommt einen eigenen Plan. Ein Bereich erscheint erst in der Naviga
 - Ist die Anmeldung abgelaufen, geht es zur Anmeldeseite.
 - Lässt sich ein Bild nicht laden, steht dort der Anfangsbuchstabe. Das kommt vor: Grocy verweigert Fotos über 15 Megapixel.
 
+## Etappe 2 im Detail: Heute
+
+- „Heute“ ist die Startseite der neuen Oberfläche.
+- **Bald aufbrauchen:** die fünf dringendsten Produkte, Antippen öffnet das Produktblatt. „Alle ansehen“ führt zum gefilterten Vorrat.
+- **Zu erledigen:** Aufgaben und Hausarbeiten gemeinsam nach Termin, Überfälliges zuerst, Aufgaben ohne Termin am Ende. Antippen erledigt, mit „Rückgängig“.
+- **Fehlt im Vorrat:** was unter dem Mindestbestand liegt, getrennt nach „noch nicht auf der Liste“ und „steht schon drauf“.
+- Leere Bereiche erscheinen nicht. Wie weit vorausgeschaut wird, folgt den Einstellungen in Grocy.
+- Nach dem Rückgängig einer Hausarbeit wird ihr alter Termin bei Bedarf über `rescheduled_date` wiederhergestellt, weil Grocy zurückgenommene Buchungen bei wöchentlichen Hausarbeiten weiter mitrechnet.
+
 ## Technische Festlegungen **(Vorschlag)**
 
 - Preact mit htm als eine mitgelieferte Datei, kein Build-Schritt. Nach dem Speichern reicht Neuladen, und `package.json` bleibt unverändert.

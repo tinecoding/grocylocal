@@ -1,3 +1,5 @@
+import { trackedTime } from './model/today.js';
+
 const transactionOf = bookings => ({ transactionId: bookings[0].transaction_id });
 
 export async function consume(api, productId, amount)
@@ -68,4 +70,35 @@ export function once(fn)
 		running ??= Promise.resolve(fn(...args)).finally(() => { running = null; });
 		return running;
 	};
+}
+
+// Returns what reopenTodo needs to take it back
+export async function completeTodo(api, todo, now)
+{
+	if (todo.kind === 'task')
+	{
+		await api.post(`/tasks/${todo.id}/complete`, { done_time: trackedTime(now, false) });
+		return null;
+	}
+
+	const execution = await api.post(`/chores/${todo.id}/execute`, { tracked_time: trackedTime(now, todo.dateOnly), skipped: false });
+	return execution.id;
+}
+
+export async function reopenTodo(api, todo, executionId)
+{
+	if (todo.kind === 'task')
+	{
+		await api.post(`/tasks/${todo.id}/undo`);
+		return;
+	}
+
+	await api.post(`/chores/executions/${executionId}/undo`);
+
+	// Grocy still counts undone executions when it calculates weekly chores and forgets manual rescheduling
+	const { next_estimated_execution_time: dueTime } = await api.get(`/chores/${todo.id}`);
+	if (dueTime !== todo.dueTime)
+	{
+		await api.put(`/objects/chores/${todo.id}`, { rescheduled_date: todo.dueTime });
+	}
 }

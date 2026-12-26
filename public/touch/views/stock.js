@@ -1,11 +1,10 @@
-import { html, useCallback, useEffect, useRef, useState } from '../vendor/preact-htm.js';
-import { undo } from '../actions.js';
+import { html, useCallback, useEffect, useState } from '../vendor/preact-htm.js';
 import { errorText } from '../i18n.js';
 import { createLoader } from '../loader.js';
 import { formatAmount, toIsoDate, unitName } from '../model/format.js';
 import { buildStockItems, dueText, filterStock } from '../model/stock.js';
 import { ProductImage, Sheet, useMediaQuery } from '../ui.js';
-import { ProductDetails } from './product-sheet.js';
+import { ProductDetails, useProductSheet } from './product-sheet.js';
 
 export async function loadStock(api, config)
 {
@@ -32,11 +31,11 @@ const groups = [
 	['stock.groupEmpty', item => item.amount <= 0]
 ];
 
-function StockRow({ item, selected, t, config, onSelect })
+export function StockRow({ item, area = 'stock', selected, t, config, onSelect })
 {
 	return html`
 		<li>
-			<a class="stock-row" href=${'#/stock/' + item.id} aria-current=${selected ? 'true' : null} onClick=${onSelect}>
+			<a class="stock-row" href=${`#/${area}/${item.id}`} aria-current=${selected ? 'true' : null} onClick=${onSelect}>
 				<${ProductImage} item=${item} baseUrl=${config.classicBase} />
 				<span class="stock-text">
 					<span class="stock-name">${item.name}</span>
@@ -56,10 +55,9 @@ export function StockView({ api, t, config, routeId, showToast })
 	const [data, setData] = useState(null);
 	const [error, setError] = useState(null);
 	const [search, setSearch] = useState('');
-	const [filter, setFilter] = useState('all');
+	const [filter, setFilter] = useState(routeId === 'due' ? 'due' : 'all');
 	const [locationId, setLocationId] = useState(null);
 	const wide = useMediaQuery('(min-width: 1100px)');
-	const openedFromList = useRef(false);
 	const [loader] = useState(() => createLoader(() => loadStock(api, config)));
 
 	const reload = useCallback(async () =>
@@ -85,28 +83,7 @@ export function StockView({ api, t, config, routeId, showToast })
 		return () => document.removeEventListener('visibilitychange', onVisible);
 	}, []);
 
-	const close = () =>
-	{
-		if (openedFromList.current && !wide)
-		{
-			openedFromList.current = false;
-			window.history.back();
-		}
-		else
-		{
-			window.location.replace('#/stock');
-		}
-	};
-
-	const onBooked = async ({ text, transactionId }) =>
-	{
-		if (!wide)
-		{
-			close();
-		}
-		showToast({ text, undo: transactionId && (async () => { await undo(api, transactionId); await reload(); }) });
-		await reload();
-	};
+	const { onSelect, close, onBooked } = useProductSheet({ area: 'stock', keepOpen: wide, api, reload, showToast });
 
 	const errorBox = error && html`
 		<div class="notice notice-error" role="alert">
@@ -153,7 +130,7 @@ export function StockView({ api, t, config, routeId, showToast })
 						<section key=${key}>
 							<h2 class="group-title">${t(key)}</h2>
 							<ul class="stock-list">
-								${items.map(item => html`<${StockRow} key=${item.id} item=${item} selected=${item === selected} t=${t} config=${config} onSelect=${() => { openedFromList.current = true; }} />`)}
+								${items.map(item => html`<${StockRow} key=${item.id} item=${item} selected=${item === selected} t=${t} config=${config} onSelect=${onSelect} />`)}
 							</ul>
 						</section>`;
 				})}

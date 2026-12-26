@@ -1,10 +1,41 @@
-import { html, useState } from '../vendor/preact-htm.js';
-import { addToList, consume, open, purchase } from '../actions.js';
+import { html, useRef, useState } from '../vendor/preact-htm.js';
+import { addToList, consume, open, purchase, undo } from '../actions.js';
 import { editableAmount, formatAmount, limitToStock, parseAmount, unitName } from '../model/format.js';
 import { currentListId } from '../model/shopping.js';
 import { dueText } from '../model/stock.js';
 import { AmountInput, ProductImage, useAction } from '../ui.js';
 import { PurchaseForm } from './purchase-form.js';
+
+// Opening a product adds a history entry, so the back button closes the sheet
+export function useProductSheet({ area, keepOpen, api, reload, showToast })
+{
+	const openedFromList = useRef(false);
+
+	const close = () =>
+	{
+		if (openedFromList.current && !keepOpen)
+		{
+			openedFromList.current = false;
+			window.history.back();
+		}
+		else
+		{
+			window.location.replace('#/' + area);
+		}
+	};
+
+	const onBooked = async ({ text, transactionId }) =>
+	{
+		if (!keepOpen)
+		{
+			close();
+		}
+		showToast({ text, undo: transactionId && (async () => { await undo(api, transactionId); await reload(); }) });
+		await reload();
+	};
+
+	return { onSelect: () => { openedFromList.current = true; }, close, onBooked };
+}
 
 export function ProductDetails({ item, locations, api, t, config, onBooked })
 {

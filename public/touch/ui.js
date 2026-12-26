@@ -89,7 +89,7 @@ export function useToast(t)
 		try
 		{
 			await toast.undo();
-			setToast({ text: t('toast.undone') });
+			setToast({ text: toast.undoneText ?? t('toast.undone') });
 		}
 		catch (error)
 		{

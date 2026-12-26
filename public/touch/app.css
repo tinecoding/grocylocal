@@ -500,6 +500,67 @@ svg {
 	font-variant-numeric: tabular-nums;
 }
 
+/* Today */
+.today-date {
+	color: var(--muted);
+	font-size: 1.0625rem;
+}
+
+.today-food .stock-list {
+	display: block;
+	overflow: hidden;
+	border-radius: 16px;
+	background: var(--surface);
+}
+
+.today-food .stock-row {
+	border-radius: 0;
+}
+
+.today-food .stock-list li + li .stock-row {
+	border-top: 1px solid var(--line);
+}
+
+.button-link {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	margin-top: 8px;
+	text-decoration: none;
+}
+
+.todo-due {
+	flex: none;
+	margin: 0;
+}
+
+.missing {
+	padding: 14px 16px;
+	border-radius: 16px;
+	background: var(--surface);
+}
+
+.missing ul + .hint,
+.missing .button {
+	margin-top: 12px;
+}
+
+.missing li {
+	display: flex;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 6px 0;
+}
+
+.missing li span + span {
+	flex: none;
+	color: var(--muted);
+}
+
+.missing > .hint:first-child {
+	margin-top: 0;
+}
+
 /* Shopping list */
 .narrow {
 	max-width: 720px;
@@ -824,6 +885,16 @@ h3 {
 	.sheet {
 		margin: auto;
 		border-radius: 20px;
+	}
+}
+
+@media (min-width: 900px) {
+	.today {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 0 24px;
+		align-items: start;
+		max-width: 1100px;
 	}
 }
 
