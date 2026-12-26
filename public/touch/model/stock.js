@@ -1,6 +1,4 @@
-import { DAY, normalize, toDays, toLocaleTag } from './format.js';
-
-export const NEVER_EXPIRES = '2999-12-31';
+import { DAY, NEVER_EXPIRES, normalize, toDays, toLocaleTag } from './format.js';
 
 const DUE_TYPE_EXPIRATION = 2;
 
@@ -52,6 +50,7 @@ export function buildStockItems({ stock, products, missing, entries = [], units,
 				name: product.name,
 				picture: product.picture_file_name,
 				amount,
+				ownAmount: row?.amount ?? 0,
 				amountOpened,
 				unit: unitsById.get(product.qu_id_stock),
 				locations: [...locationIds.get(product.id) ?? [product.location_id]].map(id => locationsById.get(id)).filter(Boolean),

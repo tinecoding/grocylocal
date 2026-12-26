@@ -1,6 +1,6 @@
 import { html, useState } from '../vendor/preact-htm.js';
-import { editableAmount, parseAmount, toIsoDate, unitName } from '../model/format.js';
-import { NEVER_EXPIRES, defaultDueDate } from '../model/stock.js';
+import { NEVER_EXPIRES, editableAmount, parseAmount, toIsoDate, unitName } from '../model/format.js';
+import { defaultDueDate } from '../model/stock.js';
 import { AmountInput, useAction } from '../ui.js';
 
 // onSubmit({ amount, dueDate, locationId }) does the booking, a rejection is shown in the form

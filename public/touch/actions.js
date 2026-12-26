@@ -1,3 +1,4 @@
+import { NEVER_EXPIRES } from './model/format.js';
 import { trackedTime } from './model/today.js';
 
 const transactionOf = bookings => ({ transactionId: bookings[0].transaction_id });
@@ -101,4 +102,54 @@ export async function reopenTodo(api, todo, executionId)
 	{
 		await api.put(`/objects/chores/${todo.id}`, { rescheduled_date: todo.dueTime });
 	}
+}
+
+// Removes the due date from everything in stock and from future purchases.
+// Grocy merges equal entries after each edit, so the entries are read again every time. For the same
+// reason its undo would lose stock here and must not be offered.
+export async function dropDueDates(api, productId)
+{
+	const edited = new Set();
+
+	for (;;)
+	{
+		const entries = await api.get(`/stock/products/${productId}/entries`);
+		const entry = entries.find(candidate => candidate.best_before_date !== NEVER_EXPIRES);
+		if (!entry)
+		{
+			break;
+		}
+		if (edited.has(entry.id))
+		{
+			throw new Error(`Stock entry ${entry.id} was not changed`);
+		}
+
+		edited.add(entry.id);
+		const { amount, price, location_id, shopping_location_id, purchased_date, note, open: isOpen } = entry;
+		await api.put(`/stock/entry/${entry.id}`, {
+			amount, price, location_id, shopping_location_id, purchased_date, note, open: isOpen === 1, best_before_date: NEVER_EXPIRES
+		});
+	}
+
+	await api.put(`/objects/products/${productId}`, { default_best_before_days: -1 });
+}
+
+export async function dropDueDatesForAll(api, productIds, onProgress)
+{
+	const failed = [];
+
+	for (const [index, id] of productIds.entries())
+	{
+		try
+		{
+			await dropDueDates(api, id);
+		}
+		catch (error)
+		{
+			failed.push({ id, error });
+		}
+		onProgress(index + 1);
+	}
+
+	return failed;
 }

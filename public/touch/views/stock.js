@@ -4,6 +4,7 @@ import { createLoader } from '../loader.js';
 import { formatAmount, toIsoDate, unitName } from '../model/format.js';
 import { buildStockItems, dueText, filterStock } from '../model/stock.js';
 import { ProductImage, Sheet, useMediaQuery } from '../ui.js';
+import { CleanupView } from './cleanup.js';
 import { ProductDetails, useProductSheet } from './product-sheet.js';
 
 export async function loadStock(api, config)
@@ -50,7 +51,12 @@ export function StockRow({ item, area = 'stock', selected, t, config, onSelect }
 		</li>`;
 }
 
-export function StockView({ api, t, config, routeId, showToast })
+export function StockView(props)
+{
+	return props.routeId === 'cleanup' ? html`<${CleanupView} ...${props} load=${loadStock} />` : html`<${StockOverview} ...${props} />`;
+}
+
+function StockOverview({ api, t, config, routeId, showToast })
 {
 	const [data, setData] = useState(null);
 	const [error, setError] = useState(null);
@@ -128,7 +134,10 @@ export function StockView({ api, t, config, routeId, showToast })
 					const items = visible.filter(belongs);
 					return items.length > 0 && html`
 						<section key=${key}>
-							<h2 class="group-title">${t(key)}</h2>
+							<div class="group-head">
+								<h2 class="group-title">${t(key)}</h2>
+								${key === 'stock.groupOverdue' && html`<a class="group-action" href="#/stock/cleanup">${t('cleanup.open')}</a>`}
+							</div>
 							<ul class="stock-list">
 								${items.map(item => html`<${StockRow} key=${item.id} item=${item} selected=${item === selected} t=${t} config=${config} onSelect=${onSelect} />`)}
 							</ul>

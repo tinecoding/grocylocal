@@ -1,5 +1,5 @@
 import { html, useRef, useState } from '../vendor/preact-htm.js';
-import { addToList, consume, open, purchase, undo } from '../actions.js';
+import { addToList, consume, dropDueDates, open, purchase, undo } from '../actions.js';
 import { editableAmount, formatAmount, limitToStock, parseAmount, unitName } from '../model/format.js';
 import { currentListId } from '../model/shopping.js';
 import { dueText } from '../model/stock.js';
@@ -92,7 +92,26 @@ export function ProductDetails({ item, locations, api, t, config, onBooked })
 		await addToList(api, item.id, amount, currentListId());
 		await onBooked({ text: t('toast.listed', { name: item.name }) });
 	});
+	const removeDueDate = () => run(async () =>
+	{
+		await dropDueDates(api, item.id);
+		setMode('details');
+		await onBooked({ text: t('toast.cleaned') });
+	});
 	const inStock = item.amount > 0;
+
+	if (mode === 'dueDate')
+	{
+		return html`
+			${head}
+			<h3 class="question">${t('cleanup.question')}</h3>
+			<p class="hint">${t('cleanup.hint')}</p>
+			${error && html`<p class="notice notice-error" role="alert">${error}</p>`}
+			<div class="actions">
+				<button class="button" type="button" disabled=${busy} onClick=${removeDueDate}>${t('cleanup.confirm')}</button>
+				<button class="button button-quiet" type="button" disabled=${busy} onClick=${() => setMode('details')}>${t('purchase.back')}</button>
+			</div>`;
+	}
 
 	return html`
 		${head}
@@ -112,6 +131,8 @@ export function ProductDetails({ item, locations, api, t, config, onBooked })
 		<dl class="facts">
 			${facts.map(([key, value]) => html`<div key=${key}><dt>${t(key)}</dt><dd>${value}</dd></div>`)}
 		</dl>
+		${flags.GROCY_FEATURE_FLAG_STOCK_BEST_BEFORE_DATE_TRACKING && item.ownAmount > 0 && item.daysLeft !== null && html`
+			<button class="button button-quiet button-wide button-after-facts" type="button" onClick=${() => setMode('dueDate')}>${t('product.noDueDate')}</button>`}
 		<h3>${t('product.classic')}</h3>
 		<ul class="link-list">
 			${links.map(([key, path]) => html`<li key=${key}><a href=${config.classicBase + path}>${t(key)}</a></li>`)}

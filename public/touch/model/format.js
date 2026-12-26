@@ -1,5 +1,8 @@
 export const toLocaleTag = locale => locale.replace('_', '-');
 
+// Grocy's date for "no due date"
+export const NEVER_EXPIRES = '2999-12-31';
+
 export const DAY = 24 * 60 * 60 * 1000;
 
 // ISO dates are parsed as UTC, so clock changes never shift a day

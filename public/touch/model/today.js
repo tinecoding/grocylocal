@@ -1,6 +1,4 @@
-import { toDays, toIsoDate } from './format.js';
-
-const NEVER = '2999-12-31';
+import { NEVER_EXPIRES, toDays, toIsoDate } from './format.js';
 
 export function buildTodos({ tasks, chores, choreSettings = [], today, taskDays, choreDays })
 {
@@ -18,7 +16,7 @@ export function buildTodos({ tasks, chores, choreSettings = [], today, taskDays,
 	})).filter(todo => todo.daysLeft === null || todo.daysLeft <= taskDays);
 
 	const choreTodos = chores
-		.filter(chore => chore.next_estimated_execution_time && !chore.next_estimated_execution_time.startsWith(NEVER))
+		.filter(chore => chore.next_estimated_execution_time && !chore.next_estimated_execution_time.startsWith(NEVER_EXPIRES))
 		.map(chore => ({
 			key: 'chore-' + chore.chore_id,
 			kind: 'chore',
