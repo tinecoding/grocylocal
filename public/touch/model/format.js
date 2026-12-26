@@ -1,5 +1,8 @@
 export const toLocaleTag = locale => locale.replace('_', '-');
 
+// Makes searching ignore case, accents and umlauts
+export const normalize = text => text.trim().toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '');
+
 export function parseAmount(text)
 {
 	const normalized = String(text).trim().replace(',', '.');

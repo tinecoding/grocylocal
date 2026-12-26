@@ -3,6 +3,7 @@ import { createApi } from './api.js';
 import { createT } from './i18n.js';
 import { StockView } from './views/stock.js';
 import { useToast } from './ui.js';
+import { ShoppingView } from './views/shopping.js';
 import { MoreView } from './views/more.js';
 
 const config = window.GrocyApp;
@@ -15,11 +16,13 @@ const api = createApi({
 
 const icons = {
 	stock: html`<path d="M4 4h16v16H4zM4 12h16M9 8h6M9 16h6"/>`,
+	shopping: html`<path d="M3 4h2l2.5 11h10L20 7H6"/><circle cx="9" cy="19.5" r="1"/><circle cx="16" cy="19.5" r="1"/>`,
 	more: html`<path d="M4 7h16M4 12h16M4 17h16"/>`
 };
 
 const areas = [
 	{ name: 'stock', view: StockView, flag: 'GROCY_FEATURE_FLAG_STOCK' },
+	{ name: 'shopping', view: ShoppingView, flag: 'GROCY_FEATURE_FLAG_SHOPPINGLIST' },
 	{ name: 'more', view: MoreView }
 ].filter(area => !area.flag || config.featureFlags[area.flag]);
 

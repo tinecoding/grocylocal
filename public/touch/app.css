@@ -500,6 +500,149 @@ svg {
 	font-variant-numeric: tabular-nums;
 }
 
+/* Shopping list */
+.narrow {
+	max-width: 720px;
+}
+
+.add-form {
+	flex: 1 1 100%;
+	display: flex;
+	gap: 8px;
+}
+
+.add-form .field {
+	flex: 1;
+	height: 56px;
+}
+
+.add-button {
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: 56px;
+	height: 56px;
+	margin: 0;
+	padding: 0;
+}
+
+.suggestions {
+	margin-top: 8px;
+	overflow: hidden;
+	border: 1px solid var(--line);
+	border-radius: 12px;
+	background: var(--surface);
+}
+
+.suggestions button {
+	width: 100%;
+	min-height: 48px;
+	padding: 8px 14px;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+}
+
+.suggestions li + li button {
+	border-top: 1px solid var(--line);
+}
+
+.shopping-list {
+	overflow: hidden;
+	border-radius: 16px;
+	background: var(--surface);
+}
+
+.shopping-item {
+	display: flex;
+	align-items: center;
+}
+
+.shopping-item + .shopping-item {
+	border-top: 1px solid var(--line);
+}
+
+.shopping-row {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-height: 60px;
+	padding: 8px 14px;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+}
+
+.shopping-row:active,
+.suggestions button:active {
+	background: var(--green-soft);
+}
+
+.shopping-row:focus-visible,
+.suggestions button:focus-visible {
+	outline-offset: -3px;
+}
+
+.check {
+	flex: none;
+	width: 28px;
+	height: 28px;
+	stroke: var(--muted);
+}
+
+.shopping-row[aria-checked='true'] .check {
+	stroke: var(--green);
+}
+
+.shopping-row[aria-checked='true'] .stock-name {
+	color: var(--muted);
+	font-weight: 400;
+	text-decoration: line-through;
+}
+
+.shopping-text {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+.shopping-amount {
+	flex: none;
+	max-width: 40%;
+	color: var(--muted);
+	text-align: right;
+}
+
+.shopping-store {
+	flex: none;
+	margin: 0 10px 0 0;
+	padding: 0 14px;
+}
+
+.button-wide {
+	width: 100%;
+	margin-top: 16px;
+}
+
+.done {
+	margin-top: 16px;
+}
+
+.done summary {
+	min-height: 48px;
+	padding: 12px 0;
+	font-size: 1.125rem;
+	font-weight: 650;
+	cursor: pointer;
+}
+
 /* Links and details */
 .link-list {
 	margin-top: 12px;

@@ -1,4 +1,4 @@
-import { toLocaleTag } from './format.js';
+import { normalize, toLocaleTag } from './format.js';
 
 export const NEVER_EXPIRES = '2999-12-31';
 
@@ -73,8 +73,6 @@ export function buildStockItems({ stock, products, missing, entries = [], units,
 		})
 		.sort(compareItems);
 }
-
-const normalize = text => text.trim().toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '');
 
 export function matchesSearch(name, search)
 {

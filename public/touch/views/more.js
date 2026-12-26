@@ -1,7 +1,6 @@
 import { html } from '../vendor/preact-htm.js';
 
 const links = [
-	['more.shopping', '/shoppinglist', 'SHOPPINGLIST'],
 	['more.recipes', '/recipes', 'RECIPES'],
 	['more.mealplan', '/mealplan', 'RECIPES_MEALPLAN'],
 	['more.tasks', '/tasks', 'TASKS'],
