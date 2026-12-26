@@ -182,9 +182,9 @@ test('sub products without a conversion are left alone', () =>
 test('the plan asks only for conversions between different units', async () =>
 {
 	const products = [{ id: 1, active: 1, qu_id_stock: 1 }, { id: 2, active: 1, qu_id_stock: 1, parent_product_id: 1 }, { id: 3, active: 1, qu_id_stock: 9, parent_product_id: 1 }];
-	const api = fakeApi({ 'GET /stock': [stockRow(3, 2)], 'GET /objects/quantity_unit_conversions_resolved': [{ product_id: 3, from_qu_id: 1, to_qu_id: 9, factor: 0.5 }] });
+	const api = fakeApi({ 'GET /stock': [stockRow(3, 2)], 'GET /objects/quantity_unit_conversions': [], 'GET /objects/quantity_unit_conversions_resolved': [{ product_id: 3, from_qu_id: 1, to_qu_id: 9, factor: 0.5 }] });
 	assert.deepEqual(await loadBookings(api, [position(1, 1, 2, 4)], products), [{ productId: 3, amount: 1 }]);
-	assert.equal(decodeURIComponent(api.calls[1][1]), '/objects/quantity_unit_conversions_resolved?query[]=product_id§^3$&query[]=to_qu_id§^9$');
+	assert.equal(decodeURIComponent(api.calls[2][1]), '/objects/quantity_unit_conversions_resolved?query[]=product_id§^3$&query[]=to_qu_id§^9$');
 
 	const simple = fakeApi({ 'GET /stock': [stockRow(2, 2)] });
 	await loadBookings(simple, [position(1, 1, 2, 4)], products.slice(0, 2));

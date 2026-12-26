@@ -7,6 +7,7 @@ import { useToast } from './ui.js';
 import { RecipesView } from './views/recipes.js';
 import { ShoppingView } from './views/shopping.js';
 import { MoreView } from './views/more.js';
+import { createUpdateCheck } from './update.js';
 
 const config = window.GrocyApp;
 const t = createT(config.locale);
@@ -14,6 +15,13 @@ const api = createApi({
 	baseUrl: config.classicBase,
 	fetch: window.fetch.bind(window),
 	onUnauthorized: () => window.location.assign(config.classicBase + '/login')
+});
+
+const checkForUpdate = createUpdateCheck({
+	url: config.classicBase + '/app',
+	version: config.touchVersion,
+	fetch: window.fetch.bind(window),
+	now: Date.now
 });
 
 const icons = {
@@ -43,12 +51,29 @@ function App()
 {
 	const [route, setRoute] = useState(parseRoute);
 	const [toast, showToast] = useToast(t);
+	const [outdated, setOutdated] = useState(false);
 
 	useEffect(() =>
 	{
-		const update = () => setRoute(parseRoute());
+		const check = async () =>
+		{
+			if (document.visibilityState === 'visible' && await checkForUpdate())
+			{
+				setOutdated(true);
+			}
+		};
+		const update = () =>
+		{
+			setRoute(parseRoute());
+			check();
+		};
 		window.addEventListener('hashchange', update);
-		return () => window.removeEventListener('hashchange', update);
+		document.addEventListener('visibilitychange', check);
+		return () =>
+		{
+			window.removeEventListener('hashchange', update);
+			document.removeEventListener('visibilitychange', check);
+		};
 	}, []);
 
 	const View = areas.find(area => area.name === route.name).view;
@@ -63,7 +88,14 @@ function App()
 					<span>${t('nav.' + name)}</span>
 				</a>`)}
 		</nav>`}
-		<main class=${cooking ? 'main main-full' : 'main'}><${View} key=${route.name} api=${api} t=${t} config=${config} routeId=${route.id} routeMode=${route.mode} showToast=${showToast} /></main>
+		<main class=${cooking ? 'main main-full' : 'main'}>
+			${outdated && html`
+				<div class="update" role="status">
+					<span>${t('update.available')}</span>
+					<button class="button" type="button" onClick=${() => window.location.reload()}>${t('update.reload')}</button>
+				</div>`}
+			<${View} key=${route.name} api=${api} t=${t} config=${config} routeId=${route.id} routeMode=${route.mode} showToast=${showToast} />
+		</main>
 		${toast}`;
 }
 

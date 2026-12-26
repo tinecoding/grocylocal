@@ -61,6 +61,31 @@ test('consume books sub products themselves when the own stock is not enough', a
 	assert.equal(api.calls.at(-1)[2].exact_amount, true);
 });
 
+test('conversions of sub products are only calculated when Grocy has no direct one', async () =>
+{
+	const direct = [
+		{ product_id: null, from_qu_id: 1, to_qu_id: 2, factor: 0.5 },
+		{ product_id: 8, from_qu_id: 1, to_qu_id: 2, factor: 0.004 }
+	];
+	const setup = (conversions, id) => familyApi({
+		[children]: [{ id, active: 1, parent_product_id: 7, qu_id_stock: 2 }],
+		'GET /objects/quantity_unit_conversions': conversions
+	});
+	const calculations = api => api.calls.filter(([, path]) => path.startsWith('/objects/quantity_unit_conversions_resolved')).length;
+
+	const own = setup(direct, 8);
+	await consume(own, stockItem, 252);
+	assert.deepEqual(posts(own), [['/stock/products/7/consume', 2], ['/stock/products/8/consume', 1]]);
+	const general = setup(direct, 10);
+	await consume(general, stockItem, 4);
+	assert.deepEqual(posts(general)[1], ['/stock/products/10/consume', 1]);
+	assert.equal(calculations(own) + calculations(general), 0);
+
+	const unclear = setup([{ product_id: 10, from_qu_id: 3, to_qu_id: 2, factor: 9 }, ...direct], 10);
+	await consume(unclear, stockItem, 4);
+	assert.equal(calculations(unclear), 1);
+});
+
 test('open skips opened stock and sub products which cannot be opened', async () =>
 {
 	const api = familyApi();

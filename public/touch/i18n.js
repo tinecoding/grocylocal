@@ -218,6 +218,28 @@ export const texts = {
 		'due.outOfStock': 'Nicht vorrätig',
 		'error.network': 'Keine Verbindung zu Grocy.',
 		'error.unknown': 'Grocy hat einen Fehler gemeldet ({status}).',
+		'error.notEnough': 'So viel ist nicht im Vorrat.',
+		'error.notEnoughUnopened': 'So viel Ungeöffnetes ist nicht im Vorrat.',
+		'error.amount': 'Die Menge muss größer als 0 sein.',
+		'error.cannotOpen': 'Dieses Produkt lässt sich nicht als geöffnet markieren.',
+		'error.tare': 'Produkte mit Behältergewicht kannst du nur in der klassischen Ansicht buchen.',
+		'error.noProduct': 'Dieses Produkt gibt es nicht mehr oder es ist deaktiviert.',
+		'error.noLocation': 'Diesen Lagerort gibt es nicht mehr.',
+		'error.noStock': 'Dieser Bestand ist nicht mehr da. Lade die Seite neu.',
+		'error.noList': 'Diese Einkaufsliste gibt es nicht mehr.',
+		'error.noRecipe': 'Dieses Rezept gibt es nicht mehr.',
+		'error.noTask': 'Diese Aufgabe gibt es nicht mehr.',
+		'error.noChore': 'Diese Hausarbeit gibt es nicht mehr.',
+		'error.choreStock': 'Für diese Hausarbeit ist nicht genug im Vorrat.',
+		'error.undone': 'Das wurde schon rückgängig gemacht.',
+		'error.laterBookings': 'Das lässt sich nicht mehr rückgängig machen, weil danach weiter gebucht wurde.',
+		'error.noUndo': 'Das lässt sich nicht rückgängig machen.',
+		'error.file': 'Das Bild konnte nicht gespeichert werden.',
+		'error.permission': 'Dafür fehlt dir in Grocy die Berechtigung.',
+		'error.duplicate': 'Das gibt es in Grocy schon.',
+		'error.other': 'Grocy meldet einen Fehler: {message}',
+		'update.available': 'Es gibt eine neue Version dieser Seite.',
+		'update.reload': 'Neu laden',
 		'error.retry': 'Erneut versuchen'
 	},
 	en: {
@@ -439,6 +461,28 @@ export const texts = {
 		'due.outOfStock': 'Out of stock',
 		'error.network': 'No connection to Grocy.',
 		'error.unknown': 'Grocy reported an error ({status}).',
+		'error.notEnough': 'There is not that much in stock.',
+		'error.notEnoughUnopened': 'There is not that much unopened stock.',
+		'error.amount': 'The amount must be greater than 0.',
+		'error.cannotOpen': 'This product cannot be marked as opened.',
+		'error.tare': 'Products with a container weight can only be booked in the classic view.',
+		'error.noProduct': 'This product no longer exists or is inactive.',
+		'error.noLocation': 'This location no longer exists.',
+		'error.noStock': 'This stock entry is gone. Reload the page.',
+		'error.noList': 'This shopping list no longer exists.',
+		'error.noRecipe': 'This recipe no longer exists.',
+		'error.noTask': 'This task no longer exists.',
+		'error.noChore': 'This chore no longer exists.',
+		'error.choreStock': 'There is not enough in stock for this chore.',
+		'error.undone': 'This was already undone.',
+		'error.laterBookings': 'This can no longer be undone because of later bookings.',
+		'error.noUndo': 'This cannot be undone.',
+		'error.file': 'The picture could not be saved.',
+		'error.permission': 'You do not have the permission for this in Grocy.',
+		'error.duplicate': 'This already exists in Grocy.',
+		'error.other': 'Grocy reports an error: {message}',
+		'update.available': 'There is a new version of this page.',
+		'update.reload': 'Reload',
 		'error.retry': 'Try again'
 	}
 };
@@ -450,11 +494,35 @@ export function createT(locale)
 	return (key, vars = {}) => (texts[language][key] ?? key).replace(/\{(\w+)\}/g, (match, name) => vars[name] ?? match);
 }
 
+// Grocy only reports errors in English. The first entry whose text is part of the message counts.
+export const grocyErrors = [
+	['Amount to be consumed cannot be >', 'error.notEnough'],
+	['Amount to be opened cannot be >', 'error.notEnoughUnopened'],
+	['Amount can\'t be <= 0', 'error.amount'],
+	['Product can\'t be opened', 'error.cannotOpen'],
+	['tare weight', 'error.tare'],
+	['Product does not exist', 'error.noProduct'],
+	['Location does not exist', 'error.noLocation'],
+	['Stock does not exist', 'error.noStock'],
+	['Shopping list does not exist', 'error.noList'],
+	['Recipe does not exist', 'error.noRecipe'],
+	['Task does not exist', 'error.noTask'],
+	['Chore does not exist', 'error.noChore'],
+	['Chore has a product to consume on execution of which not enough is in stock', 'error.choreStock'],
+	['already undone', 'error.undone'],
+	['undo not possible', 'error.laterBookings'],
+	['This booking cannot be undone', 'error.noUndo'],
+	['Error while', 'error.file'],
+	['Permission missing', 'error.permission'],
+	['UNIQUE constraint failed', 'error.duplicate']
+];
+
 export function errorText(error, t)
 {
 	if (error.message)
 	{
-		return error.message;
+		const known = grocyErrors.find(([part]) => error.message.includes(part));
+		return known ? t(known[1]) : t('error.other', { message: error.message });
 	}
 
 	return error.status === 0 ? t('error.network') : t('error.unknown', { status: error.status });

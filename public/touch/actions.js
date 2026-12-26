@@ -1,5 +1,5 @@
 import { NEVER_EXPIRES } from './model/format.js';
-import { calculateConversions } from './model/conversions.js';
+import { resolveConversions } from './model/conversions.js';
 import { planAmount, planBookings, subProducts } from './model/recipes.js';
 import { barcodeVariants } from './model/scan.js';
 import { trackedTime } from './model/today.js';
@@ -346,14 +346,16 @@ export async function loadBookings(api, positions, products)
 	return planBookings(positions, { products, stock, conversions });
 }
 
-function loadSubProductConversions(api, productIds, products, stock)
+async function loadSubProductConversions(api, productIds, products, stock)
 {
-	const converted = productIds.flatMap(productId =>
+	const wanted = productIds.flatMap(productId =>
 	{
-		const unitId = products.find(product => product.id === productId)?.qu_id_stock;
-		return subProducts(products, productId).filter(product => product.qu_id_stock !== unitId && stock.some(row => row.product_id === product.id));
+		const from = products.find(product => product.id === productId)?.qu_id_stock;
+		return subProducts(products, productId)
+			.filter(product => product.qu_id_stock !== from && stock.some(row => row.product_id === product.id))
+			.map(product => ({ productId: product.id, from, to: product.qu_id_stock }));
 	});
-	return converted.length > 0 ? calculateConversions(api, converted.map(product => product.id), converted.map(product => product.qu_id_stock)) : [];
+	return wanted.length > 0 ? resolveConversions(api, wanted, await api.get('/objects/quantity_unit_conversions')) : [];
 }
 
 // Returns what undoCooking needs, the last transaction first

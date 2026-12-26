@@ -6,7 +6,8 @@ $appConfig = [
 	'currency' => GROCY_CURRENCY,
 	'featureFlags' => $featureFlags,
 	'userSettings' => $userSettings,
-	'version' => $version
+	'version' => $version,
+	'touchVersion' => $touchVersion
 ];
 
 // Modules import each other by plain address, the import map adds the version to all of them
