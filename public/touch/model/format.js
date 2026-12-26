@@ -32,3 +32,17 @@ export function toIsoDate(date)
 	const pad = number => String(number).padStart(2, '0');
 	return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
+
+const round = amount => Number(amount.toFixed(4));
+
+export function editableAmount(amount, locale)
+{
+	return new Intl.NumberFormat(toLocaleTag(locale), { maximumFractionDigits: 4, useGrouping: false }).format(amount);
+}
+
+export function stepAmount(text, direction, step)
+{
+	const current = parseAmount(text) ?? 0;
+	const next = round(current + direction * step);
+	return next > 0 ? next : current || step;
+}

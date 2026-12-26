@@ -1,4 +1,5 @@
 import { html, useCallback, useEffect, useRef, useState } from '../vendor/preact-htm.js';
+import { undo } from '../actions.js';
 import { errorText } from '../i18n.js';
 import { formatAmount, toIsoDate, unitName } from '../model/format.js';
 import { buildStockItems, dueText, filterStock } from '../model/stock.js';
@@ -49,7 +50,7 @@ function StockRow({ item, selected, t, config, onSelect })
 		</li>`;
 }
 
-export function StockView({ api, t, config, routeId })
+export function StockView({ api, t, config, routeId, showToast })
 {
 	const [data, setData] = useState(null);
 	const [error, setError] = useState(null);
@@ -95,6 +96,16 @@ export function StockView({ api, t, config, routeId })
 		}
 	};
 
+	const onBooked = async ({ text, transactionId }) =>
+	{
+		if (!wide)
+		{
+			close();
+		}
+		showToast({ text, undo: transactionId && (async () => { await undo(api, transactionId); await reload(); }) });
+		await reload();
+	};
+
 	const errorBox = error && html`
 		<div class="notice notice-error" role="alert">
 			<p>${errorText(error, t)}</p>
@@ -111,7 +122,7 @@ export function StockView({ api, t, config, routeId })
 	const visible = filterStock(data.items, { search, filter, locationId });
 	const count = name => filterStock(data.items, { search: '', filter: name, locationId }).length;
 	const selected = data.items.find(item => String(item.id) === routeId);
-	const details = selected && html`<${ProductDetails} key=${selected.id} item=${selected} t=${t} config=${config} />`;
+	const details = selected && html`<${ProductDetails} key=${selected.id} item=${selected} locations=${data.locations} api=${api} t=${t} config=${config} onBooked=${onBooked} />`;
 
 	return html`
 		<div class="split">

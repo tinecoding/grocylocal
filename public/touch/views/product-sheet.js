@@ -1,31 +1,83 @@
-import { html } from '../vendor/preact-htm.js';
-import { formatAmount, unitName } from '../model/format.js';
+import { html, useState } from '../vendor/preact-htm.js';
+import { addToList, consume, open, purchase } from '../actions.js';
+import { editableAmount, formatAmount, parseAmount, unitName } from '../model/format.js';
+import { currentListId } from '../model/shopping.js';
 import { dueText } from '../model/stock.js';
-import { ProductImage } from '../ui.js';
+import { AmountInput, ProductImage, useAction } from '../ui.js';
+import { PurchaseForm } from './purchase-form.js';
 
-export function ProductDetails({ item, t, config })
+export function ProductDetails({ item, locations, api, t, config, onBooked })
 {
-	const amount = value => `${formatAmount(value, config.locale)} ${unitName(item.unit, value)}`;
+	const flags = config.featureFlags;
+	const [mode, setMode] = useState('details');
+	const [text, setText] = useState(editableAmount(item.quickConsume, config.locale));
+	const { busy, error, run } = useAction(t);
+	const amount = parseAmount(text);
+	const withUnit = value => `${formatAmount(value, config.locale)} ${unitName(item.unit, value)}`;
+
 	const facts = [
-		['product.amount', amount(item.amount)],
-		['product.opened', item.amountOpened > 0 && amount(item.amountOpened)],
-		['product.missing', item.missingAmount > 0 && amount(item.missingAmount)],
+		['product.amount', withUnit(item.amount)],
+		['product.opened', item.amountOpened > 0 && withUnit(item.amountOpened)],
+		['product.missing', item.missingAmount > 0 && withUnit(item.missingAmount)],
 		['product.due', item.amount > 0 && dueText(item, t, config.locale)],
 		['product.location', item.locations.map(location => location.name).join(', ')]
 	].filter(([, value]) => value);
 	const links = [
-		['product.consume', `/consume?product=${item.id}`],
-		['product.transfer', `/transfer?product=${item.id}`],
-		['product.inventory', `/inventory?product=${item.id}`],
-		['product.journal', `/stockjournal?product=${item.id}`],
-		['product.edit', `/product/${item.id}`]
-	];
+		['product.consume', `/consume?product=${item.id}`, !item.canBook],
+		['product.purchase', `/purchase?product=${item.id}`, !item.canBook],
+		['product.transfer', `/transfer?product=${item.id}`, flags.GROCY_FEATURE_FLAG_STOCK_LOCATION_TRACKING],
+		['product.inventory', `/inventory?product=${item.id}`, true],
+		['product.journal', `/stockjournal?product=${item.id}`, true],
+		['product.edit', `/product/${item.id}`, true]
+	].filter(([, , visible]) => visible);
 
-	return html`
+	const head = html`
 		<div class="product-head">
 			<${ProductImage} item=${item} baseUrl=${config.classicBase} />
 			<h2>${item.name}</h2>
-		</div>
+		</div>`;
+
+	if (mode === 'purchase')
+	{
+		const store = async data =>
+		{
+			const { transactionId } = await purchase(api, item.id, data);
+			setMode('details');
+			await onBooked({ text: t('toast.purchased', { amount: withUnit(data.amount), name: item.name }), transactionId });
+		};
+
+		return html`
+			${head}
+			<${PurchaseForm} t=${t} config=${config} product=${item.product} unit=${item.unit} locations=${locations} amount=${item.missingAmount || 1} onSubmit=${store} onCancel=${() => setMode('details')} />`;
+	}
+
+	const book = (action, message) => () => run(async () =>
+	{
+		const { transactionId } = await action(api, item.id, amount);
+		await onBooked({ text: t(message, { amount: withUnit(amount), name: item.name }), transactionId });
+	});
+	const list = () => run(async () =>
+	{
+		await addToList(api, item.id, amount, currentListId());
+		await onBooked({ text: t('toast.listed', { name: item.name }) });
+	});
+	const inStock = item.amount > 0;
+
+	return html`
+		${head}
+		${item.canBook && html`
+			<${AmountInput} value=${text} onChange=${setText} step=${item.quickConsume} unit=${unitName(item.unit, amount)} t=${t} locale=${config.locale} />
+			${inStock && amount > item.amount && html`<p class="hint" role="status">${t('product.onlyInStock', { amount: withUnit(item.amount) })}</p>`}
+			${error && html`<p class="notice notice-error" role="alert">${error}</p>`}
+			<div class="actions">
+				${inStock && html`<button class="button" type="button" disabled=${busy || amount === null || amount > item.amount} onClick=${book(consume, 'toast.consumed')}>${t('product.consume')}</button>`}
+				${inStock && item.canOpen && flags.GROCY_FEATURE_FLAG_STOCK_PRODUCT_OPENED_TRACKING && html`
+					<button class="button button-quiet" type="button" disabled=${busy || amount === null || amount > item.amount - item.amountOpened} onClick=${book(open, 'toast.opened')}>${t('product.open')}</button>`}
+				<button class="button button-quiet" type="button" disabled=${busy} onClick=${() => setMode('purchase')}>${t('product.purchase')}</button>
+				${flags.GROCY_FEATURE_FLAG_SHOPPINGLIST && html`
+					<button class="button button-quiet" type="button" disabled=${busy || amount === null} onClick=${list}>${t('product.addToList')}</button>`}
+			</div>`}
+		${!item.canBook && html`<p class="hint">${t('product.tare')}</p>`}
 		<dl class="facts">
 			${facts.map(([key, value]) => html`<div key=${key}><dt>${t(key)}</dt><dd>${value}</dd></div>`)}
 		</dl>

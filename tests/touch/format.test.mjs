@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formatAmount, parseAmount, toIsoDate, unitName } from '../../public/touch/model/format.js';
+import { editableAmount, formatAmount, parseAmount, stepAmount, toIsoDate, unitName } from '../../public/touch/model/format.js';
 
 test('parseAmount accepts comma and point, rejects anything not positive', () =>
 {
@@ -32,4 +32,20 @@ test('unitName picks singular and plural', () =>
 test('toIsoDate uses the local calendar day', () =>
 {
 	assert.equal(toIsoDate(new Date(2026, 11, 26, 0, 5)), '2026-12-26');
+});
+
+test('stepAmount moves by the step and never reaches zero', () =>
+{
+	assert.equal(stepAmount('1', 1, 1), 2);
+	assert.equal(stepAmount('1', -1, 1), 1);
+	assert.equal(stepAmount('0,5', 1, 1), 1.5);
+	assert.equal(stepAmount('0,2', 1, 0.1), 0.3);
+	assert.equal(stepAmount('abc', 1, 1), 1);
+	assert.equal(stepAmount('500', -1, 100), 400);
+});
+
+test('editableAmount uses the decimal sign of the language and no grouping', () =>
+{
+	assert.equal(editableAmount(2000.5, 'de'), '2000,5');
+	assert.equal(editableAmount(2000.5, 'en'), '2000.5');
 });

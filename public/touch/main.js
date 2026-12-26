@@ -2,6 +2,7 @@ import { html, render, useEffect, useState } from './vendor/preact-htm.js';
 import { createApi } from './api.js';
 import { createT } from './i18n.js';
 import { StockView } from './views/stock.js';
+import { useToast } from './ui.js';
 import { MoreView } from './views/more.js';
 
 const config = window.GrocyApp;
@@ -32,6 +33,7 @@ function parseRoute()
 function App()
 {
 	const [route, setRoute] = useState(parseRoute);
+	const [toast, showToast] = useToast(t);
 
 	useEffect(() =>
 	{
@@ -50,7 +52,8 @@ function App()
 					<span>${t('nav.' + name)}</span>
 				</a>`)}
 		</nav>
-		<main class="main"><${View} key=${route.name} api=${api} t=${t} config=${config} routeId=${route.id} /></main>`;
+		<main class="main"><${View} key=${route.name} api=${api} t=${t} config=${config} routeId=${route.id} showToast=${showToast} /></main>
+		${toast}`;
 }
 
 render(html`<${App} />`, document.getElementById('app'));
