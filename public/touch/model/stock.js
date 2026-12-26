@@ -2,7 +2,7 @@ import { DAY, NEVER_EXPIRES, normalize, toDays, toLocaleTag } from './format.js'
 
 const DUE_TYPE_EXPIRATION = 2;
 
-function getStatus(product, amount, daysLeft, dueSoonDays)
+export function getStatus(product, amount, daysLeft, dueSoonDays)
 {
 	if (amount <= 0 || daysLeft === null)
 	{
@@ -113,9 +113,10 @@ export function dueText(item, t, locale)
 	return t('due.date', { date: new Intl.DateTimeFormat(toLocaleTag(locale), { timeZone: 'UTC' }).format(new Date(item.dueDate)) });
 }
 
-export function defaultDueDate(product, today)
+export function defaultDueDate(product, today, location = null)
 {
-	const days = product.default_best_before_days;
+	const freezerDays = location?.is_freezer === 1 ? product.default_best_before_days_after_freezing : 0;
+	const days = freezerDays || product.default_best_before_days;
 	if (days === -1)
 	{
 		return NEVER_EXPIRES;

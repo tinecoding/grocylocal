@@ -7,6 +7,7 @@ import { currentListId } from '../model/shopping.js';
 import { buildTodos, splitMissing, todoDueText } from '../model/today.js';
 import { Sheet, useAction } from '../ui.js';
 import { ProductDetails, useProductSheet } from './product-sheet.js';
+import { ScanView } from './scan.js';
 import { StockRow, loadStock } from './stock.js';
 
 const MAX_FOOD = 5;
@@ -47,7 +48,12 @@ function TodoRow({ todo, checked, t, onComplete })
 		</li>`;
 }
 
-export function TodayView({ api, t, config, routeId, showToast })
+export function TodayView(props)
+{
+	return props.routeId === 'scan' && props.config.featureFlags.GROCY_FEATURE_FLAG_STOCK ? html`<${ScanView} ...${props} />` : html`<${TodayOverview} ...${props} />`;
+}
+
+function TodayOverview({ api, t, config, routeId, showToast })
 {
 	const [data, setData] = useState(null);
 	const [error, setError] = useState(null);
@@ -84,7 +90,12 @@ export function TodayView({ api, t, config, routeId, showToast })
 		<header class="page-header">
 			<h1>${t('today.title')}</h1>
 			<p class="today-date">${new Intl.DateTimeFormat(toLocaleTag(config.locale), { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date())}</p>
-		</header>`;
+		</header>
+		${config.featureFlags.GROCY_FEATURE_FLAG_STOCK && html`
+			<a class="button scan-button" href="#/today/scan">
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 8v8M12 8v8M16 8v8" /></svg>
+				${t('scan.open')}
+			</a>`}`;
 	const errorBox = error && html`
 		<div class="notice notice-error" role="alert">
 			<p>${errorText(error, t)}</p>

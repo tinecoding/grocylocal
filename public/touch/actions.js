@@ -1,4 +1,5 @@
 import { NEVER_EXPIRES } from './model/format.js';
+import { barcodeVariants } from './model/scan.js';
 import { trackedTime } from './model/today.js';
 
 const transactionOf = bookings => ({ transactionId: bookings[0].transaction_id });
@@ -158,4 +159,104 @@ export async function dropDueDatesForAll(api, productIds, onProgress)
 	}
 
 	return failed;
+}
+
+const where = condition => `?query%5B%5D=${encodeURIComponent(condition)}`;
+
+export async function loadScannedProduct(api, productId, barcode = null)
+{
+	const details = await api.get(`/stock/products/${productId}`);
+	const { qu_id_stock: stockUnitId, qu_id_purchase: purchaseUnitId } = details.product;
+	const unitIds = [barcode?.qu_id, purchaseUnitId].filter(id => id && id !== stockUnitId);
+	const query = where(`product_id=${productId}`);
+	let conversions = [];
+	if (unitIds.length > 0)
+	{
+		conversions = await api.get('/objects/quantity_unit_conversions' + query) ?? [];
+		if (!unitIds.every(id => conversions.some(entry => entry.from_qu_id === id && entry.to_qu_id === stockUnitId)))
+		{
+			// Calculated conversions take Grocy seconds
+			conversions = await api.get('/objects/quantity_unit_conversions_resolved' + query);
+		}
+	}
+	return { kind: 'product', barcode, details, conversions };
+}
+
+export async function lookupBarcode(api, code)
+{
+	// Codes printed by Grocy, like "grcy:p:12"
+	const ownCode = /^grcy:p:(\d+)/i.exec(code);
+	if (ownCode)
+	{
+		return loadScannedProduct(api, Number(ownCode[1]));
+	}
+
+	for (const variant of barcodeVariants(code))
+	{
+		const found = await api.get('/objects/product_barcodes' + where(`barcode=${variant}`));
+		// Grocy cuts search values at special characters
+		const barcode = found?.find(entry => entry.barcode.toLowerCase() === variant.toLowerCase());
+		if (barcode)
+		{
+			return loadScannedProduct(api, barcode.product_id, barcode);
+		}
+	}
+
+	const unknown = { kind: 'unknown', code, name: '', imageUrl: null, lookupFailed: false };
+	if (!/^\d{8,14}$/.test(code))
+	{
+		return unknown;
+	}
+
+	try
+	{
+		const found = await api.get(`/stock/barcodes/external-lookup/${code}`);
+		return { ...unknown, name: found?.name ?? '', imageUrl: found?.__image_url || null };
+	}
+	catch (error)
+	{
+		return { ...unknown, lookupFailed: true };
+	}
+}
+
+export function linkBarcode(api, productId, code, unitId)
+{
+	return api.post('/objects/product_barcodes', { product_id: productId, barcode: code, qu_id: unitId, amount: 1 });
+}
+
+// "progress" survives a failed attempt, so that a retry continues instead of creating the product again
+export async function createProduct(api, { code, data, progress })
+{
+	if (!progress.productId)
+	{
+		let pictureName;
+		if (data.picture)
+		{
+			try
+			{
+				await api.putFile(`/files/productpictures/${encodeURIComponent(btoa(data.picture.fileName))}`, data.picture.blob);
+				pictureName = data.picture.fileName;
+			}
+			catch (error)
+			{
+				// A product without picture is still useful
+			}
+		}
+
+		const { created_object_id: productId } = await api.post('/objects/products', {
+			name: data.name,
+			location_id: data.locationId,
+			qu_id_stock: data.unitId,
+			qu_id_purchase: data.unitId,
+			qu_id_consume: data.unitId,
+			qu_id_price: data.unitId,
+			product_group_id: data.groupId,
+			default_best_before_days: data.dueDays,
+			...pictureName && { picture_file_name: pictureName }
+		});
+		progress.productId = Number(productId);
+	}
+
+	await linkBarcode(api, progress.productId, code, data.unitId);
+	return progress.productId;
 }

@@ -64,3 +64,14 @@ test('network failure rejects with status 0', async () =>
 	const api = createApi({ baseUrl: 'http://x', fetch: async () => { throw new TypeError('offline'); }, onUnauthorized() { } });
 	await assert.rejects(api.get('/stock'), e => e instanceof ApiError && e.status === 0);
 });
+
+test('putFile sends the file itself instead of JSON', async () =>
+{
+	let sent;
+	const api = createApi({ baseUrl: '', fetch: async (url, options) => { sent = { url, options }; return new Response(null, { status: 204 }); }, onUnauthorized: () => {} });
+	const blob = new Blob(['x']);
+	await api.putFile('/files/a/b', blob);
+	assert.equal(sent.options.method, 'PUT');
+	assert.equal(sent.options.body, blob);
+	assert.equal(sent.options.headers['Content-Type'], 'application/octet-stream');
+});

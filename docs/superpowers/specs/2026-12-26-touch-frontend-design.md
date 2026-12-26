@@ -123,6 +123,14 @@ Jede Etappe bekommt einen eigenen Plan. Ein Bereich erscheint erst in der Naviga
 - Leere Bereiche erscheinen nicht. Wie weit vorausgeschaut wird, folgt den Einstellungen in Grocy.
 - Nach dem Rückgängig einer Hausarbeit wird ihr alter Termin bei Bedarf über `rescheduled_date` wiederhergestellt, weil Grocy zurückgenommene Buchungen bei wöchentlichen Hausarbeiten weiter mitrechnet.
 
+## Scannen im Detail
+
+- Knopf auf „Heute“, eigene Ansicht `#/today/scan`. Die Kamera braucht HTTPS, eintippen geht immer.
+- **Mit Bestand:** Menge, Haltbarkeit, letzter Einkauf, letzter Preis. **Ohne Bestand:** Einkaufsformular direkt offen.
+- Eingekauft wird in der Einheit des Barcodes, sonst in der Einkaufseinheit, umgerechnet in die Bestandseinheit.
+- **Unbekannt:** Suche über Grocys Open-Food-Facts-Anbindung, danach kurzes Produktformular. Angelegt wird erst beim Speichern.
+- Erkennung mit zxing-wasm, lokal ausgeliefert.
+
 ## Technische Festlegungen **(Vorschlag)**
 
 - Preact mit htm als eine mitgelieferte Datei, kein Build-Schritt. Nach dem Speichern reicht Neuladen, und `package.json` bleibt unverändert.

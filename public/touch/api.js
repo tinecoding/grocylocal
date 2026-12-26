@@ -12,13 +12,19 @@ export function createApi({ baseUrl, fetch, onUnauthorized })
 {
 	const root = baseUrl.replace(/\/+$/, '') + '/api';
 
-	async function request(method, path, body)
+	async function request(method, path, body, file)
 	{
 		const options = { method, headers: { 'Accept': 'application/json' }, credentials: 'same-origin' };
 		if (body !== undefined)
 		{
 			options.headers['Content-Type'] = 'application/json';
 			options.body = JSON.stringify(body);
+		}
+
+		if (file !== undefined)
+		{
+			options.headers['Content-Type'] = 'application/octet-stream';
+			options.body = file;
 		}
 
 		let response;
@@ -60,6 +66,7 @@ export function createApi({ baseUrl, fetch, onUnauthorized })
 		get: path => request('GET', path),
 		post: (path, body = {}) => request('POST', path, body),
 		put: (path, body) => request('PUT', path, body),
+		putFile: (path, file) => request('PUT', path, undefined, file),
 		del: path => request('DELETE', path)
 	};
 }
