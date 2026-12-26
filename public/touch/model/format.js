@@ -1,0 +1,34 @@
+export const toLocaleTag = locale => locale.replace('_', '-');
+
+export function parseAmount(text)
+{
+	const normalized = String(text).trim().replace(',', '.');
+	if (!/^(\d+(\.\d*)?|\.\d+)$/.test(normalized))
+	{
+		return null;
+	}
+
+	const amount = Number(normalized);
+	return amount > 0 ? amount : null;
+}
+
+export function formatAmount(amount, locale)
+{
+	return new Intl.NumberFormat(toLocaleTag(locale), { maximumFractionDigits: 4 }).format(amount);
+}
+
+export function unitName(unit, amount)
+{
+	if (!unit)
+	{
+		return '';
+	}
+
+	return amount === 1 ? unit.name : unit.name_plural || unit.name;
+}
+
+export function toIsoDate(date)
+{
+	const pad = number => String(number).padStart(2, '0');
+	return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}

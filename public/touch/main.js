@@ -1,6 +1,7 @@
 import { html, render, useEffect, useState } from './vendor/preact-htm.js';
 import { createApi } from './api.js';
 import { createT } from './i18n.js';
+import { StockView } from './views/stock.js';
 import { MoreView } from './views/more.js';
 
 const config = window.GrocyApp;
@@ -17,8 +18,9 @@ const icons = {
 };
 
 const areas = [
+	{ name: 'stock', view: StockView, flag: 'GROCY_FEATURE_FLAG_STOCK' },
 	{ name: 'more', view: MoreView }
-];
+].filter(area => !area.flag || config.featureFlags[area.flag]);
 
 // "#/stock/12" => { name: "stock", id: "12" }
 function parseRoute()
