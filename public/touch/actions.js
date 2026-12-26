@@ -107,8 +107,16 @@ export async function reopenTodo(api, todo, executionId)
 // Removes the due date from everything in stock and from future purchases.
 // Grocy merges equal entries after each edit, so the entries are read again every time. For the same
 // reason its undo would lose stock here and must not be offered.
+// The product comes first: when interrupted, it still has a date and stays in the cleanup list.
 export async function dropDueDates(api, productId)
 {
+	// Saving a product takes Grocy seconds on small devices
+	const product = await api.get(`/objects/products/${productId}`);
+	if (product.default_best_before_days !== -1)
+	{
+		await api.put(`/objects/products/${productId}`, { default_best_before_days: -1 });
+	}
+
 	const edited = new Set();
 
 	for (;;)
@@ -130,8 +138,6 @@ export async function dropDueDates(api, productId)
 			amount, price, location_id, shopping_location_id, purchased_date, note, open: isOpen === 1, best_before_date: NEVER_EXPIRES
 		});
 	}
-
-	await api.put(`/objects/products/${productId}`, { default_best_before_days: -1 });
 }
 
 export async function dropDueDatesForAll(api, productIds, onProgress)

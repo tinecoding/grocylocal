@@ -6,13 +6,13 @@ import { dropDueDates, dropDueDatesForAll } from '../../public/touch/actions.js'
 const entry = (id, amount, date, overrides = {}) => ({ id, amount, best_before_date: date, price: 1, location_id: 2, shopping_location_id: null, purchased_date: '2026-01-01', note: 'x', open: 0, ...overrides });
 
 // Merges equal entries after every edit like Grocy does
-function fakeGrocy(entries, { failFor } = {})
+function fakeGrocy(entries, { failFor, defaultDays = 7 } = {})
 {
 	const calls = [];
 	return {
 		calls,
 		entries,
-		get: async () => entries.map(e => ({ ...e })),
+		get: async path => path.startsWith('/objects/products/') ? { default_best_before_days: defaultDays } : entries.map(e => ({ ...e })),
 		put: async (path, body) =>
 		{
 			calls.push([path, body]);
@@ -46,20 +46,31 @@ test('every entry loses its date, the total amount stays the same although entri
 	assert.ok(api.entries.every(e => e.best_before_date === '2999-12-31'));
 	assert.equal(api.entries.reduce((sum, e) => sum + e.amount, 0), 17);
 	assert.equal(api.entries.find(e => e.open === 1).amount, 1);
-	assert.deepEqual(api.calls.at(-1), ['/objects/products/13', { default_best_before_days: -1 }]);
+	assert.deepEqual(api.calls[0], ['/objects/products/13', { default_best_before_days: -1 }]);
 });
 
 test('all other values of an entry are sent back unchanged', async () =>
 {
 	const api = fakeGrocy([entry(1, 2.5, '2026-12-20', { open: 1 })]);
 	await dropDueDates(api, 13);
-	assert.deepEqual(api.calls[0], ['/stock/entry/1', { amount: 2.5, price: 1, location_id: 2, shopping_location_id: null, purchased_date: '2026-01-01', note: 'x', open: true, best_before_date: '2999-12-31' }]);
+	assert.deepEqual(api.calls[1], ['/stock/entry/1', { amount: 2.5, price: 1, location_id: 2, shopping_location_id: null, purchased_date: '2026-01-01', note: 'x', open: true, best_before_date: '2999-12-31' }]);
 });
 
 test('it stops when Grocy does not apply the change', async () =>
 {
-	const api = { get: async () => [entry(1, 2, '2026-12-20')], put: async () => null };
+	const api = { get: async path => path.startsWith('/objects/') ? { default_best_before_days: -1 } : [entry(1, 2, '2026-12-20')], put: async () => null };
 	await assert.rejects(dropDueDates(api, 13));
+});
+
+test('an interrupted product keeps its date and is quick to repeat', async () =>
+{
+	const interrupted = fakeGrocy([entry(1, 2, '2026-12-20')], { failFor: '/objects/products/13' });
+	await assert.rejects(dropDueDates(interrupted, 13));
+	assert.equal(interrupted.entries[0].best_before_date, '2026-12-20');
+
+	const repeated = fakeGrocy([entry(1, 2, '2026-12-20')], { defaultDays: -1 });
+	await dropDueDates(repeated, 13);
+	assert.deepEqual(repeated.calls.map(([path]) => path), ['/stock/entry/1']);
 });
 
 test('one failing product does not stop the others', async () =>
