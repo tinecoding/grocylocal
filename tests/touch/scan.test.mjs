@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { barcodeVariants, buildScanItem, choosePurchaseUnit, lastPrice, shiftDate } from '../../public/touch/model/scan.js';
+import { barcodeVariants, buildScanItem, choosePurchaseUnit, lastPrice, parseWeightCode, shiftDate } from '../../public/touch/model/scan.js';
 import { defaultDueDate } from '../../public/touch/model/stock.js';
 import { createProduct, lookupBarcode } from '../../public/touch/actions.js';
 
@@ -164,4 +164,49 @@ test('a picture that cannot be stored does not prevent the product', async () =>
 	await createProduct(good, { code: '3017', fields: draft, picture, progress: {} });
 	assert.equal(good.calls[0][1], '/files/productpictures/MzAxNy5qcGc=');
 	assert.equal(good.calls[1][2].picture_file_name, '3017.jpg');
+});
+
+test('the weight is read from codes of packed meat, its check digit is not part of the article', () =>
+{
+	assert.deepEqual(parseWeightCode('2821897005224'), { article: '282189', grams: 522 });
+	assert.deepEqual(parseWeightCode('2816952012576'), { article: '281695', grams: 1257 });
+	// Other shop codes, a wrong check digit of the weight or of the code and an empty weight
+	for (const code of ['2100092002574', '2821898005223', '2821897005225', '2800000000004', '4005500339205', '20123451'])
+	{
+		assert.equal(parseWeightCode(code), null);
+	}
+});
+
+test('a weight is used when the product is kept by weight', () =>
+{
+	const gram = { id: 4, name: 'Gramm' };
+	const pack = { id: 2, name: 'Piece' };
+	const choose = stockUnit => choosePurchaseUnit({
+		details: { product: { qu_id_purchase: stockUnit.id }, quantity_unit_stock: stockUnit }, barcode: { qu_id: 2, amount: 1 },
+		conversions: [{ from_qu_id: 2, to_qu_id: 4, factor: 512 }], units: [gram, pack], grams: 731
+	});
+	assert.deepEqual(choose(gram), { unit: gram, factor: 1, amount: 731 });
+	assert.deepEqual(choose({ id: 5, name: 'Kilogramm' }).amount, 0.731);
+	assert.deepEqual(choose(pack), { unit: pack, factor: 1, amount: 1 });
+});
+
+test('another pack of the same article is recognized with its own weight', async () =>
+{
+	const api = {
+		get: async path =>
+		{
+			if (path.startsWith('/objects/product_barcodes'))
+			{
+				return decodeURIComponent(path).includes('barcode~282189')
+					? [{ id: 1, product_id: 9, barcode: '2821897005224', qu_id: 4 }, { id: 2, product_id: 8, barcode: '4282189000000', qu_id: 4 }]
+					: [];
+			}
+			return { product: { id: 9, qu_id_stock: 4, qu_id_purchase: 4 } };
+		}
+	};
+	// 1257 g with the check digit that belongs to it
+	const result = await lookupBarcode(api, '2821892012579');
+	assert.equal(result.kind, 'product');
+	assert.equal(result.details.product.id, 9);
+	assert.equal(result.grams, 1257);
 });

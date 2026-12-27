@@ -4,6 +4,7 @@ import { errorText } from '../i18n.js';
 import { formatAmount } from '../model/format.js';
 import { cookingSteps } from '../model/recipes.js';
 import { Sheet, useAction } from '../ui.js';
+import { AlternativeChoice } from './alternatives.js';
 import { Check, SourceLink, amountText, ingredientAmount, servingsText } from './recipe.js';
 
 // The screen stays on, because nobody wants to unlock a tablet with dough on their hands
@@ -61,7 +62,7 @@ function useDone(recipeId)
 	return { done, toggle, forget: () => window.sessionStorage.removeItem(key) };
 }
 
-function FinishSheet({ item, products, units, api, t, config, onClose, onFinished, onBooked })
+function FinishSheet({ item, choose, products, units, api, t, config, onClose, onFinished, onBooked })
 {
 	const [bookings, setBookings] = useState(null);
 	const [loadError, setLoadError] = useState(null);
@@ -71,14 +72,22 @@ function FinishSheet({ item, products, units, api, t, config, onClose, onFinishe
 	const nameOf = id => products.find(product => product.id === id).name;
 	const unitOf = id => units.find(unit => unit.id === products.find(product => product.id === id).qu_id_stock);
 
+	const swaps = item.positions.filter(position => position.options);
+
 	useEffect(() =>
 	{
-		loadBookings(api, item.positions, products).then(setBookings, reason => setLoadError(errorText(reason, t)));
-	}, []);
+		let outdated = false;
+		setBookings(null);
+		setLoadError(null);
+		loadBookings(api, item.positions, products)
+			.then(found => !outdated && setBookings(found), reason => !outdated && setLoadError(errorText(reason, t)));
+		return () => { outdated = true; };
+	}, [swaps.map(position => position.product_id).join()]);
 
 	return html`
 		<${Sheet} title=${t('cook.question')} closeLabel=${t('close')} onClose=${onClose}>
 			<div class="product-head"><h2>${t('cook.question')}</h2></div>
+			${swaps.map(position => html`<${AlternativeChoice} key=${position.recipe_pos_id} options=${position.options} used=${position.product_id} label=${t('swap.use')} disabled=${busy} t=${t} onChoose=${id => choose(position.recipe_pos_id, id)} />`)}
 			${!loadError && html`<p class="hint" role="status">${t(!bookings ? 'cook.checking' : busy ? 'cook.booking' : bookings.length > 0 ? 'cook.hint' : 'cook.nothing')}</p>`}
 			${bookings?.length > 0 && html`
 				<ul class="ingredients sheet-list">
@@ -93,7 +102,7 @@ function FinishSheet({ item, products, units, api, t, config, onClose, onFinishe
 		<//>`;
 }
 
-export function CookView({ item, ingredients, amountsReady, description, products, units, api, t, config, showToast, reload, onLeave })
+export function CookView({ item, ingredients, amountsReady, description, choose, forgetChoices, products, units, api, t, config, showToast, reload, onLeave })
 {
 	const { done, toggle, forget } = useDone(item.id);
 	const [finishing, setFinishing] = useState(false);
@@ -109,6 +118,7 @@ export function CookView({ item, ingredients, amountsReady, description, product
 	const onBooked = async booked =>
 	{
 		leave();
+		forgetChoices();
 		showToast({
 			text: t('toast.cooked', { name: item.name }),
 			undo: (booked.transactions.length > 0 || booked.produced) && (async () => { await undoCooking(api, booked); await reload(); })
@@ -164,6 +174,6 @@ export function CookView({ item, ingredients, amountsReady, description, product
 			</div>
 		</div>
 		${finishing && html`
-			<${FinishSheet} item=${item} products=${products} units=${units}
+			<${FinishSheet} item=${item} choose=${choose} products=${products} units=${units}
 				api=${api} t=${t} config=${config} onClose=${() => setFinishing(false)} onFinished=${leave} onBooked=${onBooked} />`}`;
 }

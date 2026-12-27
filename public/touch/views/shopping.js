@@ -257,7 +257,7 @@ export function ShoppingView({ api, t, config, showToast })
 			${storing && html`
 				<${Sheet} title=${storing.item.title} closeLabel=${t('close')} onClose=${() => setStoring(null)}>
 					<div class="product-head"><h2>${storing.item.title}</h2></div>
-					<${PurchaseForm} t=${t} config=${config} product=${storing.item.product} unit=${storing.stockUnit} locations=${data.locations} amount=${storing.item.amount} onSubmit=${store} onCancel=${() => setStoring(null)} />
+					<${PurchaseForm} api=${api} t=${t} config=${config} product=${storing.item.product} unit=${storing.stockUnit} locations=${data.locations} amount=${storing.item.amount} onSubmit=${store} onCancel=${() => setStoring(null)} />
 				<//>`}
 			${assigning && html`<${AssignSheet} t=${t} name=${assigning.entry.note} products=${data.products} onAssign=${assign} onClose=${() => setAssigning(null)} />`}
 			${confirming && html`

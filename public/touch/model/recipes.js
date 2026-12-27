@@ -83,7 +83,7 @@ export function filterRecipes(items, { search, filter })
 	const text = normalize(search);
 	return items.filter(item =>
 		(filter === 'all' || item.status === filter)
-		&& (normalize(item.name).includes(text) || item.positions.some(position => normalize(position.product_name).includes(text))));
+		&& (normalize(item.name).includes(text) || item.positions.some(position => (position.options ?? [{ name: position.product_name }]).some(option => normalize(option.name).includes(text)))));
 }
 
 // Recipes that make an ingredient of this one, by product. A recipe that needs its own result is of no use.
@@ -129,6 +129,8 @@ export function buildIngredients({ recipeId, positions, recipes, products, units
 
 		groups.set(name, [...groups.get(name) ?? [], {
 			key: `${position.child_recipe_id}-${position.recipe_pos_id}`,
+			positionId: position.recipe_pos_id,
+			options: position.options ?? null,
 			productId: position.product_id,
 			name: position.product_name,
 			note: position.note,

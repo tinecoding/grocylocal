@@ -87,7 +87,7 @@ export function ProductDetails({ item, locations, api, t, config, onBooked })
 
 		return html`
 			${head}
-			<${PurchaseForm} t=${t} config=${config} product=${item.product} unit=${item.unit} locations=${locations} amount=${item.missingAmount || 1} onSubmit=${store} onCancel=${() => setMode('details')} />`;
+			<${PurchaseForm} api=${api} t=${t} config=${config} product=${item.product} unit=${item.unit} locations=${locations} amount=${item.missingAmount || 1} onSubmit=${store} onCancel=${() => setMode('details')} />`;
 	}
 
 	if (mode === 'move')

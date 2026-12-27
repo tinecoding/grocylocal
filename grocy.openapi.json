@@ -6020,6 +6020,7 @@
 					"shopping_locations",
 					"recipes",
 					"recipes_pos",
+					"recipes_pos_alternatives",
 					"recipes_nestings",
 					"tasks",
 					"task_categories",

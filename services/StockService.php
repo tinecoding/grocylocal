@@ -1777,6 +1777,10 @@ class StockService extends BaseService
 				['product_id_to_keep' => $productIdToKeep, 'product_id_to_remove' => $productIdToRemove]
 			);
 			DatabaseService::GetInstance()->ExecuteDbStatement(
+				'UPDATE OR IGNORE recipes_pos_alternatives SET product_id = :product_id_to_keep, factor = factor * :factor WHERE product_id = :product_id_to_remove',
+				['product_id_to_keep' => $productIdToKeep, 'product_id_to_remove' => $productIdToRemove, 'factor' => $factor]
+			);
+			DatabaseService::GetInstance()->ExecuteDbStatement(
 				'UPDATE recipes_pos SET product_id = :product_id_to_keep, amount = amount * :factor WHERE product_id = :product_id_to_remove',
 				['product_id_to_keep' => $productIdToKeep, 'product_id_to_remove' => $productIdToRemove, 'factor' => $factor]
 			);

@@ -1,13 +1,15 @@
 import { html, useEffect, useRef, useState } from '../vendor/preact-htm.js';
-import { createProduct, linkBarcode, loadScannedProduct, lookupBarcode, purchase, undoPurchase } from '../actions.js';
+import { createProduct, linkBarcode, loadScannedProduct, lookupBarcode, purchase, rememberShop, undoPurchase } from '../actions.js';
 import { startCamera } from '../camera.js';
 import { errorText } from '../i18n.js';
 import { NEVER_EXPIRES, formatAmount, normalize, toIsoDate, toLocaleTag, unitName } from '../model/format.js';
-import { buildScanItem, choosePurchaseUnit, lastPrice } from '../model/scan.js';
+import { comparablePrice } from '../model/price.js';
+import { buildScanItem, choosePurchaseUnit, lastPrice, parseWeightCode } from '../model/scan.js';
 import { dueText } from '../model/stock.js';
 import { ProductImage, useAction } from '../ui.js';
+import { AssignSheet } from './assign-sheet.js';
 import { ProductForm } from './product-form.js';
-import { PurchaseForm } from './purchase-form.js';
+import { PurchaseForm, priceText } from './purchase-form.js';
 
 const formatDate = (isoDate, locale) => new Intl.DateTimeFormat(toLocaleTag(locale), { timeZone: 'UTC' }).format(new Date(isoDate.slice(0, 10)));
 
@@ -102,15 +104,13 @@ function ManualCode({ t, onCode })
 
 function ScannedProduct({ result, base, api, t, config, showToast, onChanged, onNext })
 {
-	const { details, barcode, conversions } = result;
+	const { details, barcode, conversions, grams } = result;
 	const item = buildScanItem(details, { today: toIsoDate(new Date()), dueSoonDays: Number(config.userSettings?.stock_due_soon_days ?? 5) });
 	const [buying, setBuying] = useState(item.amount <= 0);
-	const { unit, factor, amount } = choosePurchaseUnit({ details, barcode, conversions, units: base.units });
+	const { unit, factor, amount } = choosePurchaseUnit({ details, barcode, conversions, units: base.units, grams });
 	const withUnit = (value, valueUnit) => `${formatAmount(value, config.locale)} ${unitName(valueUnit, value)}`;
 	const price = lastPrice(details);
-	const priceText = price
-		? t('scan.priceValue', { price: new Intl.NumberFormat(toLocaleTag(config.locale), { style: 'currency', currency: config.currency }).format(price.price), unit: price.unit.name })
-		: t('scan.noPrice');
+	const lastPriceText = price ? priceText(comparablePrice(price.price, price.unit), t, config) : t('scan.noPrice');
 	const tracksDueDate = config.featureFlags.GROCY_FEATURE_FLAG_STOCK_BEST_BEFORE_DATE_TRACKING;
 
 	const facts = [
@@ -119,12 +119,14 @@ function ScannedProduct({ result, base, api, t, config, showToast, onChanged, on
 			${item.dueDate && html`<span>${formatDate(item.dueDate, config.locale)} </span>`}
 			${item.status !== 'ok' && html`<span class=${'due due-' + item.status}>${dueText(item, t, config.locale)}</span>`}`],
 		['scan.lastPurchase', details.last_purchased ? formatDate(details.last_purchased, config.locale) : t('scan.neverPurchased')],
-		['scan.price', details.last_purchased && config.featureFlags.GROCY_FEATURE_FLAG_STOCK_PRICE_TRACKING && priceText]
+		['scan.price', details.last_purchased && config.featureFlags.GROCY_FEATURE_FLAG_STOCK_PRICE_TRACKING && lastPriceText]
 	].filter(([, value]) => value);
 
-	const store = async ({ amount: bought, dueDate, locationId }) =>
+	const store = async ({ amount: bought, ...data }) =>
 	{
-		const { transactionId } = await purchase(api, item.id, { amount: Number((bought * factor).toFixed(6)), dueDate, locationId });
+		const { transactionId } = await purchase(api, item.id, { amount: Number((bought * factor).toFixed(6)), ...data });
+		// Only a suggestion for the next time
+		rememberShop(api, barcode, data.shopId).catch(() => {});
 		showToast({
 			text: t('toast.purchased', { amount: withUnit(bought, unit), name: item.name }),
 			undo: async () => { await undoPurchase(api, item.id, transactionId); await onChanged(); }
@@ -144,7 +146,8 @@ function ScannedProduct({ result, base, api, t, config, showToast, onChanged, on
 		${!item.canBook && html`<p class="hint">${t(item.product.no_own_stock === 1 ? 'scan.noOwnStock' : 'product.tare')}</p>`}
 		${item.canBook && buying && html`
 			<h3>${t('product.purchase')}</h3>
-			<${PurchaseForm} t=${t} config=${config} product=${item.product} unit=${unit} stockUnit=${item.unit} factor=${factor} locations=${base.locations} amount=${amount} compact onSubmit=${store} onCancel=${item.amount > 0 ? () => setBuying(false) : onNext} />`}
+			${grams && html`<p class="hint">${t('scan.weight', { amount: formatAmount(grams, config.locale) })}</p>`}
+			<${PurchaseForm} api=${api} t=${t} config=${config} product=${item.product} details=${details} shopId=${barcode?.shopping_location_id} unit=${unit} stockUnit=${item.unit} factor=${factor} locations=${base.locations} amount=${amount} compact onSubmit=${store} onCancel=${item.amount > 0 ? () => setBuying(false) : onNext} />`}
 		${!(item.canBook && buying) && html`
 			<div class="actions">
 				<button class="button" type="button" onClick=${onNext}>${t('scan.next')}</button>
@@ -174,6 +177,7 @@ function NewProduct({ result, base, api, t, config, onCreated, onNext })
 	const [picture, setPicture] = useState(null);
 	const progress = useRef({});
 	const linking = useAction(t);
+	const [choosing, setChoosing] = useState(false);
 	// Once stored, the product itself must not count as already existing
 	const findExisting = name => progress.current.productId ? null : base.products.find(product => normalize(product.name) === normalize(name));
 
@@ -203,11 +207,12 @@ function NewProduct({ result, base, api, t, config, onCreated, onNext })
 		};
 	}, []);
 
-	const link = product => linking.run(async () =>
+	const linkTo = async product =>
 	{
 		await linkBarcode(api, product.id, result.code, product.qu_id_purchase);
-		await onCreated(product.id);
-	});
+		await onCreated(product.id, result.code);
+	};
+	const link = product => linking.run(() => linkTo(product));
 
 	const nameNotice = name =>
 	{
@@ -223,11 +228,15 @@ function NewProduct({ result, base, api, t, config, onCreated, onNext })
 	const head = html`
 		<h2>${t('scan.newTitle')}</h2>
 		<p class="hint">${t(result.name ? 'scan.found' : result.lookupFailed ? 'scan.lookupFailed' : 'scan.notFound', { code: result.code })}</p>
-		${picture && html`<img class="scan-picture" src=${picture.url} alt="" />`}`;
+		${picture && html`<img class="scan-picture" src=${picture.url} alt="" />`}
+		<button class="button button-quiet button-wide" type="button" onClick=${() => setChoosing(true)}>${t('scan.linkOther')}</button>`;
 
 	return html`<${ProductForm} head=${head} name=${result.name} nameNotice=${nameNotice} submitLabel=${t('scan.create')} api=${api} t=${t} config=${config}
 		create=${(_, fields) => createProduct(api, { code: result.code, fields, picture, progress: progress.current })}
-		onSaved=${({ id }) => onCreated(id)} onCancel=${onNext} />`;
+		onSaved=${({ id }) => onCreated(id, result.code)} onCancel=${onNext} />
+		${choosing && html`
+			<${AssignSheet} t=${t} name="" title=${t('scan.linkTitle')} hint=${t('scan.linkHint')} products=${base.products}
+				onAssign=${linkTo} onClose=${() => setChoosing(false)} />`}`;
 }
 
 export function ScanView({ api, t, config, showToast })
@@ -276,19 +285,19 @@ export function ScanView({ api, t, config, showToast })
 		show(async () => (await Promise.all([lookupBarcode(api, code), base ?? loadBase()]))[0], () => onCode(code));
 	};
 	const next = () => { latest.current++; setStep({ name: 'camera' }); };
-	const refresh = async ({ details, barcode }) =>
+	const refresh = async ({ details, barcode, grams }) =>
 	{
 		const request = latest.current;
-		const result = await loadScannedProduct(api, details.product.id, barcode);
+		const result = await loadScannedProduct(api, details.product.id, barcode, grams);
 		if (request === latest.current)
 		{
 			setStep(current => current.name === 'result' ? { ...current, result } : current);
 		}
 	};
-	const onCreated = productId =>
+	const onCreated = (productId, code) =>
 	{
 		showToast({ text: t('toast.created') });
-		return show(async () => (await Promise.all([loadScannedProduct(api, productId), loadBase()]))[0], next);
+		return show(async () => (await Promise.all([loadScannedProduct(api, productId, null, parseWeightCode(code)?.grams), loadBase()]))[0], next);
 	};
 
 	const { result } = step;

@@ -152,6 +152,13 @@ test('purchase posts date and location', async () =>
 	assert.deepEqual(api.calls[0], ['POST', '/stock/products/7/add', { amount: 1, transaction_type: 'purchase', best_before_date: '2027-01-01', location_id: 2 }]);
 });
 
+test('the total price is stored per unit together with the shop', async () =>
+{
+	const api = fakeApi();
+	await purchase(api, 7, { amount: 522, dueDate: '2027-01-01', locationId: 2, total: 6.78, shopId: 3 });
+	assert.deepEqual(api.calls[0][2], { amount: 522, transaction_type: 'purchase', best_before_date: '2027-01-01', location_id: 2, price: 0.01298850575, shopping_location_id: 3 });
+});
+
 test('undo posts to the transaction', async () =>
 {
 	const api = fakeApi();

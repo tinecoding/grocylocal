@@ -1,7 +1,7 @@
 import { NEVER_EXPIRES } from './model/format.js';
 import { resolveConversions } from './model/conversions.js';
 import { planAmount, planBookings, subProducts } from './model/recipes.js';
-import { barcodeVariants } from './model/scan.js';
+import { barcodeVariants, parseWeightCode } from './model/scan.js';
 import { trackedTime } from './model/today.js';
 
 const transactionOf = bookings => ({ transactionId: bookings[0].transaction_id });
@@ -111,10 +111,13 @@ async function bookEach(api, bookings, book)
 	}
 }
 
-export async function purchase(api, productId, { amount, dueDate, locationId })
+export async function purchase(api, productId, { amount, dueDate, locationId, total, shopId })
 {
 	return transactionOf(await api.post(`/stock/products/${productId}/add`, {
-		amount, transaction_type: 'purchase', best_before_date: dueDate, location_id: locationId
+		amount, transaction_type: 'purchase', best_before_date: dueDate, location_id: locationId,
+		// Grocy keeps the price of one stock unit
+		...total && { price: Number((total / amount).toPrecision(10)) },
+		...shopId && { shopping_location_id: shopId }
 	}));
 }
 
@@ -457,7 +460,7 @@ export async function dropDueDatesForAll(api, productIds, onProgress)
 
 const where = condition => `?query%5B%5D=${encodeURIComponent(condition)}`;
 
-export async function loadScannedProduct(api, productId, barcode = null)
+export async function loadScannedProduct(api, productId, barcode = null, grams = null)
 {
 	const details = await api.get(`/stock/products/${productId}`);
 	const { qu_id_stock: stockUnitId, qu_id_purchase: purchaseUnitId } = details.product;
@@ -473,7 +476,7 @@ export async function loadScannedProduct(api, productId, barcode = null)
 			conversions = await api.get('/objects/quantity_unit_conversions_resolved' + query);
 		}
 	}
-	return { kind: 'product', barcode, details, conversions };
+	return { kind: 'product', barcode, details, conversions, grams };
 }
 
 export async function lookupBarcode(api, code)
@@ -485,6 +488,7 @@ export async function lookupBarcode(api, code)
 		return loadScannedProduct(api, Number(ownCode[1]));
 	}
 
+	const weight = parseWeightCode(code);
 	for (const variant of barcodeVariants(code))
 	{
 		const found = await api.get('/objects/product_barcodes' + where(`barcode=${variant}`));
@@ -492,7 +496,17 @@ export async function lookupBarcode(api, code)
 		const barcode = found?.find(entry => entry.barcode.toLowerCase() === variant.toLowerCase());
 		if (barcode)
 		{
-			return loadScannedProduct(api, barcode.product_id, barcode);
+			return loadScannedProduct(api, barcode.product_id, barcode, weight?.grams);
+		}
+	}
+
+	if (weight)
+	{
+		const similar = await api.get('/objects/product_barcodes' + where(`barcode~${weight.article}`));
+		const barcode = similar?.filter(entry => parseWeightCode(entry.barcode)?.article === weight.article).pop();
+		if (barcode)
+		{
+			return loadScannedProduct(api, barcode.product_id, barcode, weight.grams);
 		}
 	}
 
@@ -511,6 +525,40 @@ export async function lookupBarcode(api, code)
 	{
 		return { ...unknown, lookupFailed: true };
 	}
+}
+
+// The purchase form works without all of this
+export async function loadPurchaseHelp(api, productId, details = null)
+{
+	const [shops, history, known] = await Promise.all([
+		api.get('/objects/shopping_locations'),
+		api.get(`/stock/products/${productId}/price-history`),
+		details ?? api.get(`/stock/products/${productId}`)
+	]);
+	return {
+		shops: shops.filter(shop => shop.active !== 0).sort((a, b) => a.name.localeCompare(b.name)),
+		history,
+		shopId: known.last_shopping_location_id ?? known.default_shopping_location_id ?? null
+	};
+}
+
+// The next purchase with the same barcode suggests this shop
+export async function rememberShop(api, barcode, shopId)
+{
+	if (barcode && shopId && barcode.shopping_location_id !== shopId)
+	{
+		await api.put(`/objects/product_barcodes/${barcode.id}`, { shopping_location_id: shopId });
+	}
+}
+
+export function addAlternative(api, { recipePosId, productId, factor })
+{
+	return api.post('/objects/recipes_pos_alternatives', { recipe_pos_id: recipePosId, product_id: productId, factor });
+}
+
+export function removeAlternative(api, id)
+{
+	return api.del(`/objects/recipes_pos_alternatives/${id}`);
 }
 
 export function linkBarcode(api, productId, code, unitId)

@@ -132,6 +132,21 @@ $tests = [
 		$pdo->exec("UPDATE products SET name = 'Milk' WHERE id = 31");
 		same(1.0, (float)$factor());
 	},
+	'alternatives of an ingredient follow merged products and vanish with their ingredient' => function () use ($stock, $pdo)
+	{
+		$pdo->exec("INSERT INTO products (id, name, location_id, qu_id_stock, qu_id_purchase, qu_id_consume, qu_id_price) VALUES (51, 'Pork', 11, 21, 21, 21, 21), (52, 'Chicken', 11, 21, 21, 21, 21), (53, 'Chicken again', 11, 21, 21, 21, 21), (54, 'Tofu', 11, 21, 21, 21, 21)");
+		$pdo->exec("INSERT INTO recipes (id, name) VALUES (61, 'Pan')");
+		$pdo->exec("INSERT INTO recipes_pos (id, recipe_id, product_id, amount, qu_id) VALUES (71, 61, 51, 1, 21), (72, 61, 51, 1, 21)");
+		$pdo->exec('INSERT INTO recipes_pos_alternatives (recipe_pos_id, product_id) VALUES (71, 53), (71, 54), (72, 52), (72, 53)');
+		$rows = fn() => array_map('intval', $pdo->query('SELECT recipe_pos_id * 100 + product_id FROM recipes_pos_alternatives ORDER BY 1')->fetchAll(PDO::FETCH_COLUMN));
+
+		$stock->MergeProducts(52, 53);
+		same([7152, 7154, 7252], $rows());
+		$pdo->exec('DELETE FROM products WHERE id = 54');
+		same([7152, 7252], $rows());
+		$pdo->exec('DELETE FROM recipes WHERE id = 61');
+		same([], $rows());
+	},
 	'a pack that was consumed meanwhile cannot be moved back' => function () use ($stock)
 	{
 		buy(3);

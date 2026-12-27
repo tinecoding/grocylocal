@@ -1549,3 +1549,66 @@ body:has(.toast) .submit-bar {
 	align-self: flex-start;
 	margin: 6px 0 0;
 }
+
+/* Products that can replace each other in a recipe */
+.swap {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin-top: 6px;
+}
+
+.swap-option {
+	display: grid;
+	align-content: center;
+	min-height: 48px;
+	padding: 4px 12px;
+	border: 0;
+	border-radius: 12px;
+	background: var(--sunken);
+	color: var(--ink);
+	font: inherit;
+	text-align: start;
+	overflow-wrap: anywhere;
+}
+
+.swap-option[aria-pressed='true'] {
+	background: var(--green);
+	color: var(--on-green);
+	font-weight: 650;
+}
+
+.swap-entry {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 8px 12px;
+	padding: 8px 0;
+	border-top: 1px solid var(--line);
+}
+
+.swap-entry .button {
+	margin: 0;
+	padding-inline: 14px;
+}
+
+.swap-other {
+	padding-inline-start: 16px;
+	overflow-wrap: anywhere;
+}
+
+/* What the product costs elsewhere */
+.shop-prices {
+	margin: 0 0 16px;
+	padding: 0;
+	list-style: none;
+}
+
+.shop-prices li {
+	display: flex;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 6px 0;
+	border-top: 1px solid var(--line);
+	font-variant-numeric: tabular-nums;
+}

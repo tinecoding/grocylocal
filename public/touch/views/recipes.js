@@ -1,6 +1,7 @@
-import { html, useCallback, useEffect, useLayoutEffect, useRef, useState } from '../vendor/preact-htm.js';
+import { html, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from '../vendor/preact-htm.js';
 import { errorText } from '../i18n.js';
 import { createLoader } from '../loader.js';
+import { applyAlternatives } from '../model/alternatives.js';
 import { loadConversions } from '../model/conversions.js';
 import { buildIngredients, buildRecipes, filterRecipes, findMixes, readDescription } from '../model/recipes.js';
 import { CookView } from './cook.js';
@@ -8,14 +9,17 @@ import { RecipePage, RecipePicture, recipeStatusText } from './recipe.js';
 
 async function loadRecipes(api)
 {
-	const [recipes, positions, products, units] = await Promise.all([
+	const [recipes, positions, products, units, alternatives] = await Promise.all([
 		api.get('/objects/recipes'),
 		api.get('/objects/recipes_pos_resolved'),
 		api.get('/objects/products'),
-		api.get('/objects/quantity_units')
+		api.get('/objects/quantity_units'),
+		api.get('/objects/recipes_pos_alternatives')
 	]);
 
-	return { recipes, positions, products, units, items: buildRecipes({ recipes, positions }) };
+	// Only needed to know whether another product is there
+	const [stock, shoppingList] = alternatives.length > 0 ? await Promise.all([api.get('/stock'), api.get('/objects/shopping_list')]) : [[], []];
+	return { recipes, positions, products, units, alternatives, stock, shoppingList };
 }
 
 const groups = [
@@ -40,9 +44,18 @@ function RecipeCard({ item, t, config, onSelect })
 		</li>`;
 }
 
+const CHOICES = 'grocy.touch.alternatives';
+
 export function RecipesView({ api, t, config, routeId, routeMode, showToast })
 {
-	const [data, setData] = useState(null);
+	const [loaded, setLoaded] = useState(null);
+	// Ingredient => product, browsers on tablets reload pages that were in the background
+	const [choices, setChoices] = useState(() => JSON.parse(window.sessionStorage.getItem(CHOICES) ?? '{}'));
+	const data = useMemo(() =>
+	{
+		const positions = loaded && applyAlternatives({ ...loaded, choices });
+		return loaded && { ...loaded, positions, items: buildRecipes({ recipes: loaded.recipes, positions }) };
+	}, [loaded, choices]);
 	const [error, setError] = useState(null);
 	const [conversions, setConversions] = useState({});
 	const [search, setSearch] = useState('');
@@ -56,7 +69,7 @@ export function RecipesView({ api, t, config, routeId, routeMode, showToast })
 	{
 		try
 		{
-			await loader.run(setData);
+			await loader.run(setLoaded);
 			setError(null);
 		}
 		catch (reason)
@@ -88,7 +101,7 @@ export function RecipesView({ api, t, config, routeId, routeMode, showToast })
 		}
 
 		// Conversions can take seconds, the recipe is readable without them
-		const items = selected.positions.filter(position => position.only_check_single_unit_in_stock !== 1);
+		const items = loaded.positions.filter(position => position.recipe_id === selectedId && position.only_check_single_unit_in_stock !== 1);
 		const store = found => setConversions(known => ({ ...known, [selectedId]: found }));
 		api.get('/objects/quantity_unit_conversions')
 			.then(direct => loadConversions(api, { items, products: data.products, direct }))
@@ -115,11 +128,19 @@ export function RecipesView({ api, t, config, routeId, routeMode, showToast })
 			return html`${errorBox}<p class="notice">${t('recipe.gone')}</p><a class="button button-quiet button-link" href="#/recipes">${t('recipe.back')}</a>`;
 		}
 
+		const changeChoices = next =>
+		{
+			window.sessionStorage.setItem(CHOICES, JSON.stringify(next));
+			setChoices(next);
+		};
 		const props = {
 			item: selected,
 			ingredients: buildIngredients({ ...data, recipeId: selectedId, conversions: conversions[selectedId] ?? [] }),
 			amountsReady: Boolean(conversions[selectedId]),
 			description: readDescription(new DOMParser().parseFromString(selected.description ?? '', 'text/html').body),
+			choose: (positionId, productId) => changeChoices({ ...choices, [positionId]: productId }),
+			forgetChoices: () => changeChoices(Object.fromEntries(Object.entries(choices).filter(([id]) => !selected.positions.some(position => String(position.recipe_pos_id) === id)))),
+			originals: loaded.positions.filter(position => position.recipe_id === selectedId && position.child_recipe_id === selectedId), alternatives: loaded.alternatives,
 			mixes: findMixes(data.items, selected), products: data.products, units: data.units, api, t, config, showToast, reload, loader
 		};
 		const back = event =>

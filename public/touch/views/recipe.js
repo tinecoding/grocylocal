@@ -4,6 +4,7 @@ import { errorText } from '../i18n.js';
 import { formatAmount, unitName } from '../model/format.js';
 import { kitchenAmount } from '../model/recipes.js';
 import { currentListId } from '../model/shopping.js';
+import { AlternativeChoice, AlternativesSheet } from './alternatives.js';
 import { MixSheet } from './mix-sheet.js';
 import { Sheet, pictureUrl, useAction } from '../ui.js';
 
@@ -144,11 +145,12 @@ export function Check({ checked })
 	return html`<svg class="check" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" />${checked && html`<path d="M7.5 12.5l3 3 6-6.5" />`}</svg>`;
 }
 
-export function RecipePage({ item, ingredients, amountsReady, description, mixes, products, units, api, t, config, showToast, reload, loader, onBack, onCook })
+export function RecipePage({ item, ingredients, amountsReady, description, mixes, originals, alternatives, choose, products, units, api, t, config, showToast, reload, loader, onBack, onCook })
 {
 	const [servings, setServings] = useState(item.servings);
 	const [adding, setAdding] = useState(false);
 	const [mixing, setMixing] = useState(null);
+	const [swapping, setSwapping] = useState(false);
 	const saving = servings !== item.servings;
 	const batch = item.productId ? Math.max(1, item.baseServings) : 1;
 	const canList = config.featureFlags.GROCY_FEATURE_FLAG_SHOPPINGLIST;
@@ -222,6 +224,7 @@ export function RecipePage({ item, ingredients, amountsReady, description, mixes
 									<span class="shopping-text">
 										<span class="stock-name">${entry.name}</span>
 										${entry.note && html`<span class="stock-location">${entry.note}</span>`}
+										${entry.options && html`<${AlternativeChoice} options=${entry.options} used=${entry.productId} label=${t('swap.use')} disabled=${saving} t=${t} onChoose=${id => choose(entry.positionId, id)} />`}
 										${entry.missing && mixes.has(entry.productId) && html`<button class="button button-quiet mix-button" type="button" disabled=${saving} onClick=${() => setMixing(entry.productId)}>${t('mix.start')}</button>`}
 									</span>
 									<span class="ingredient-amount">
@@ -238,10 +241,12 @@ export function RecipePage({ item, ingredients, amountsReady, description, mixes
 				</div>
 				${source && html`<${SourceLink} source=${source} t=${t} />`}
 				<${PhotoButton} item=${item} api=${api} t=${t} reload=${reload} showToast=${showToast} />
+				${originals.length > 0 && html`<button class="button button-quiet button-wide" type="button" onClick=${() => setSwapping(true)}>${t('swap.title')}</button>`}
 				<a class="button button-quiet button-link" href=${`${config.classicBase}/recipe/${item.id}`}>${t('recipe.edit')}</a>
 			</div>
 		</div>
 		${adding && html`<${MissingSheet} missing=${toOrder} products=${products} api=${api} t=${t} onClose=${() => setAdding(false)} onAdded=${onAdded} />`}
+		${swapping && html`<${AlternativesSheet} positions=${originals} alternatives=${alternatives} products=${products} units=${units} api=${api} t=${t} config=${config} onSaved=${reload} onClose=${() => setSwapping(false)} />`}
 		${mixing && mixes.has(mixing) && html`
 			<${MixSheet} mix=${mixes.get(mixing)} needed=${item.missingProducts.find(product => product.productId === mixing)?.amount ?? 1} products=${products} units=${units}
 				api=${api} t=${t} config=${config} showToast=${showToast} reload=${reload} onClose=${() => setMixing(null)} />`}`;
