@@ -110,6 +110,28 @@ $tests = [
 		$stock->UndoTransaction($opened);
 		same($before, $sum());
 	},
+	'conversions are only resolved again when a unit changes' => function ()
+	{
+		$pdo = DatabaseService::GetInstance()->GetDbConnectionRaw();
+		$count = fn() => (int)$pdo->query('SELECT COUNT(*) FROM cache__quantity_unit_conversions_resolved WHERE product_id = 31 AND path = \'marker\'')->fetchColumn();
+		$mark = fn() => $pdo->exec("UPDATE cache__quantity_unit_conversions_resolved SET path = 'marker' WHERE product_id = 31");
+		$pdo->exec("INSERT INTO quantity_units (id, name) VALUES (22, 'Test litre')");
+
+		$mark();
+		$pdo->exec("UPDATE products SET name = 'Milk 2', product_group_id = 1, location_id = 12, qu_id_stock = 21 WHERE id = 31");
+		same(1, $count());
+
+		$pdo->exec('UPDATE products SET qu_id_purchase = 22 WHERE id = 31');
+		same(0, $count());
+		$factor = fn() => $pdo->query('SELECT factor FROM cache__quantity_unit_conversions_resolved WHERE product_id = 31 AND from_qu_id = 22 AND to_qu_id = 21')->fetchColumn();
+		same(1.0, (float)$factor());
+
+		// A needed conversion that was deleted is added again, as before
+		$pdo->exec('DELETE FROM quantity_unit_conversions WHERE product_id = 31');
+		same(false, $factor());
+		$pdo->exec("UPDATE products SET name = 'Milk' WHERE id = 31");
+		same(1.0, (float)$factor());
+	},
 	'a pack that was consumed meanwhile cannot be moved back' => function () use ($stock)
 	{
 		buy(3);
