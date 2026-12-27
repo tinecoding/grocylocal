@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addToList, assignListItem, assignParents, changeProducts, consume, once, open, purchase, restoreListItem, saveProduct, storeListItem, undo, undoAll, undoPurchase } from '../../public/touch/actions.js';
+import { addToList, assignListItem, assignParents, changeProducts, consume, once, open, purchase, restoreListItem, saveProduct, storeListItem, transfer, undo, undoAll, undoPurchase } from '../../public/touch/actions.js';
 
 function fakeApi(responses = {})
 {
@@ -362,4 +362,54 @@ test('a product that cannot be changed does not stop the others', async () =>
 	api.calls.length = 0;
 	await undo(() => {});
 	assert.deepEqual(api.calls.map(([, path]) => path), ['/objects/products/3']);
+});
+
+const cellar = { id: 5, ownAmount: 2, ownUnopened: 2 };
+
+test('consuming and moving name the location', async () =>
+{
+	const api = fakeApi();
+	await consume(api, stockItem, 2, cellar);
+	assert.deepEqual(await transfer(api, 7, 3, 5, 6), { transactions: ['abc'] });
+	assert.deepEqual(api.calls.map(call => call[2]), [
+		{ amount: 2, transaction_type: 'consume', spoiled: false, allow_subproduct_substitution: true, location_id: 5 },
+		{ amount: 3, location_id_from: 5, location_id_to: 6 }
+	]);
+});
+
+test('sub products are only taken from the chosen location', async () =>
+{
+	const api = familyApi({ 'GET /objects/stock?query%5B%5D=location_id%3D5': [
+		{ product_id: 7, amount: 1, open: 0, best_before_date: '2027-01-01' }, { product_id: 8, amount: 1, open: 1, best_before_date: '2027-03-01' },
+		{ product_id: 8, amount: 2, open: 0, best_before_date: '2027-05-01' }, { product_id: 10, amount: 1, open: 0, best_before_date: '2027-04-01' }
+	] });
+	await consume(api, stockItem, 5, { ...cellar, ownAmount: 1 });
+	assert.deepEqual(posts(api), [['/stock/products/7/consume', 1], ['/stock/products/8/consume', 3], ['/stock/products/10/consume', 1]]);
+	assert.ok(!api.calls.some(([, path]) => path === '/stock'));
+});
+
+const openedRow = { transaction_id: 'o', transaction_type: 'product-opened', product_id: 7, stock_id: 's', location_id: 5, amount: 1 };
+
+test('an opened pack goes on to the chosen location', async () =>
+{
+	const api = fakeApi({ 'POST /stock/products/7/open': [openedRow], 'POST /stock/products/7/transfer': [{ transaction_id: 'm' }] });
+	assert.deepEqual(await open(api, stockItem, 1, { place: cellar, to: 2 }), { transactions: ['m', 'o'] });
+	assert.deepEqual(api.calls[1][2], { amount: 1, location_id_from: 5, location_id_to: 2, stock_entry_id: 's' });
+});
+
+test('a pack Grocy moved itself is only moved again when it has to go elsewhere', async () =>
+{
+	const moved = [openedRow, { ...openedRow, transaction_type: 'transfer_from', amount: -1 }, { ...openedRow, transaction_type: 'transfer_to', location_id: 2 }];
+	const api = fakeApi({ 'POST /stock/products/7/open': moved });
+	await open(api, stockItem, 1, { place: cellar, to: 2 });
+	assert.equal(api.calls.length, 1);
+	await open(api, stockItem, 1, { place: cellar, to: 3 });
+	assert.deepEqual(api.calls[2][2], { amount: 1, location_id_from: 2, location_id_to: 3, stock_entry_id: 's' });
+});
+
+test('opening is undone when the pack cannot be moved', async () =>
+{
+	const api = fakeApi({ 'POST /stock/products/7/open': [openedRow], 'POST /stock/products/7/transfer': new Error('no') });
+	await assert.rejects(open(api, stockItem, 1, { place: cellar, to: 2 }), /no/);
+	assert.equal(api.calls.at(-1)[1], '/stock/transactions/o/undo');
 });

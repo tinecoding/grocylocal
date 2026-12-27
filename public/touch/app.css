@@ -491,6 +491,7 @@ svg {
 .stock-location {
 	color: var(--muted);
 	font-size: 0.875rem;
+	overflow-wrap: anywhere;
 }
 
 /* The best before date, like the stamp on a package */
@@ -1499,4 +1500,46 @@ body:has(.toast) .submit-bar {
 /* All choices fit next to each other in the narrower scan form */
 .form .chip {
 	padding-inline: 4px;
+}
+
+/* Amounts at each location */
+.places {
+	margin: 0 0 16px;
+	padding: 0;
+	list-style: none;
+}
+
+.place {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto auto;
+	align-items: center;
+	gap: 12px;
+	min-height: 56px;
+	padding: 4px 0;
+	border-top: 1px solid var(--line);
+}
+
+.place-name {
+	overflow-wrap: anywhere;
+}
+
+.place .button {
+	margin: 0;
+	padding-inline: 14px;
+}
+
+.place-targets {
+	margin-top: 8px;
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+	gap: 8px;
+}
+
+.place-targets .button {
+	margin: 0;
+	padding-inline: 2px;
+	font-size: 0.9375rem;
+	hyphens: auto;
+	overflow-wrap: anywhere;
+	min-height: 56px;
 }

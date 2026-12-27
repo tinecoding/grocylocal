@@ -6,35 +6,90 @@ import { trackedTime } from './model/today.js';
 
 const transactionOf = bookings => ({ transactionId: bookings[0].transaction_id });
 
-export async function consume(api, item, amount)
+// "place" is one of item.places, without it Grocy decides from where
+export async function consume(api, item, amount, place = null)
 {
+	const from = place && { location_id: place.id };
 	const book = (productId, value, options) => api.post(`/stock/products/${productId}/consume`, {
-		amount: value, transaction_type: 'consume', spoiled: false, ...options
+		amount: value, transaction_type: 'consume', spoiled: false, ...options, ...from
 	});
-	const bookings = amount > item.ownAmount ? await planFamily(api, item, amount) : null;
+	const bookings = amount > (place ?? item).ownAmount ? await planFamily(api, item, amount, { place }) : null;
 
 	return bookings
 		? bookEach(api, bookings, (productId, value) => book(productId, value, { exact_amount: true }))
 		: { transactions: [transactionOf(await book(item.id, amount, { allow_subproduct_substitution: true })).transactionId] };
 }
 
-export async function open(api, item, amount)
+// Opened packs can go to another location at once, "to" is its id
+export async function open(api, item, amount, { place = null, to = null } = {})
 {
-	const book = (productId, value, options) => api.post(`/stock/products/${productId}/open`, { amount: value, ...options });
-	const bookings = amount > item.ownUnopened ? await planFamily(api, item, amount, true) : null;
+	const opened = [];
+	const book = async (productId, value, options) =>
+	{
+		const rows = await api.post(`/stock/products/${productId}/open`, { amount: value, ...options, ...place && { location_id: place.id } });
+		opened.push(...rows);
+		return rows;
+	};
+	const bookings = amount > (place ?? item).ownUnopened ? await planFamily(api, item, amount, { onlyUnopened: true, place }) : null;
 
-	return bookings
-		? bookEach(api, bookings, book)
+	const { transactions } = bookings
+		? await bookEach(api, bookings, book)
 		: { transactions: [transactionOf(await book(item.id, amount, { allow_subproduct_substitution: true })).transactionId] };
+	if (to === null)
+	{
+		return { transactions };
+	}
+
+	try
+	{
+		for (const row of opened.filter(entry => entry.transaction_type === 'product-opened'))
+		{
+			// Grocy may have moved it already, as set for the product
+			const current = opened.find(entry => entry.transaction_type === 'transfer_to' && entry.stock_id === row.stock_id && entry.transaction_id === row.transaction_id)?.location_id ?? row.location_id;
+			if (current !== to)
+			{
+				transactions.unshift((await transfer(api, row.product_id, row.amount, current, to, row.stock_id)).transactions[0]);
+			}
+		}
+		return { transactions };
+	}
+	catch (error)
+	{
+		await undoAll(api, transactions);
+		throw error;
+	}
+}
+
+export async function transfer(api, productId, amount, from, to, stockId = null)
+{
+	const { transactionId } = transactionOf(await api.post(`/stock/products/${productId}/transfer`, {
+		amount, location_id_from: from, location_id_to: to, ...stockId && { stock_entry_id: stockId }
+	}));
+	return { transactions: [transactionId] };
 }
 
 // Grocy refuses to book more than the own stock of a product, even when its sub products would cover it
-async function planFamily(api, { id, product }, amount, onlyUnopened = false)
+async function planFamily(api, { id, product }, amount, { onlyUnopened = false, place = null } = {})
 {
-	const [children, stock] = await Promise.all([api.get('/objects/products' + where(`parent_product_id=${id}`)), api.get('/stock')]);
+	const [children, stock] = await Promise.all([api.get('/objects/products' + where(`parent_product_id=${id}`)), place ? loadStockAt(api, place.id) : api.get('/stock')]);
 	const products = [product, ...children.filter(child => !onlyUnopened || (child.disable_open !== 1 && child.enable_tare_weight_handling !== 1))];
 	const rows = onlyUnopened ? stock.map(row => ({ ...row, amount: row.amount - row.amount_opened })) : stock;
 	return planAmount(id, amount, { products, stock: rows, conversions: await loadSubProductConversions(api, [id], products, rows) });
+}
+
+// The amounts at one location, like the rows of /stock
+async function loadStockAt(api, locationId)
+{
+	const rows = new Map();
+	for (const { product_id, amount, open: isOpen, best_before_date } of await api.get('/objects/stock' + where(`location_id=${locationId}`)))
+	{
+		const row = rows.get(product_id) ?? { product_id, amount: 0, amount_opened: 0, best_before_date };
+		row.amount += amount;
+		row.amount_opened += isOpen === 1 ? amount : 0;
+		row.best_before_date = best_before_date < row.best_before_date ? best_before_date : row.best_before_date;
+		rows.set(product_id, row);
+	}
+	return [...rows.values()];
 }
 
 // Returns the transactions, the last one first

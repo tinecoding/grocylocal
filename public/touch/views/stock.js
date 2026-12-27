@@ -2,7 +2,7 @@ import { html, useCallback, useEffect, useState } from '../vendor/preact-htm.js'
 import { errorText } from '../i18n.js';
 import { createLoader } from '../loader.js';
 import { formatAmount, toIsoDate, unitName } from '../model/format.js';
-import { buildStockItems, dueText, filterStock } from '../model/stock.js';
+import { buildStockItems, dueText, filterStock, placesText } from '../model/stock.js';
 import { ProductImage, Sheet, useMediaQuery } from '../ui.js';
 import { CleanupView } from './cleanup.js';
 import { ProductDetails, useProductSheet } from './product-sheet.js';
@@ -10,17 +10,18 @@ import { ProductDetails, useProductSheet } from './product-sheet.js';
 export async function loadStock(api, config)
 {
 	const dueSoonDays = Number(config.userSettings?.stock_due_soon_days ?? 5);
-	const [stock, volatile, products, entries, units, locations] = await Promise.all([
+	const [stock, volatile, products, entries, units, locations, conversions] = await Promise.all([
 		api.get('/stock'),
 		api.get('/stock/volatile'),
 		api.get('/objects/products'),
 		api.get('/objects/stock'),
 		api.get('/objects/quantity_units'),
-		api.get('/objects/locations')
+		api.get('/objects/locations'),
+		api.get('/objects/quantity_unit_conversions')
 	]);
 
 	return {
-		items: buildStockItems({ stock, products, missing: volatile.missing_products, entries, units, locations, today: toIsoDate(new Date()), dueSoonDays }),
+		items: buildStockItems({ stock, products, missing: volatile.missing_products, entries, conversions, units, locations, today: toIsoDate(new Date()), dueSoonDays }),
 		locations: locations.filter(location => location.active === 1)
 	};
 }
@@ -32,20 +33,23 @@ const groups = [
 	['stock.groupEmpty', item => item.amount <= 0]
 ];
 
-export function StockRow({ item, area = 'stock', selected, t, config, onSelect })
+export function StockRow({ item, area = 'stock', locationId = null, selected, t, config, onSelect })
 {
+	const place = item.placesKnown ? item.places.find(({ id }) => id === locationId) : null;
+	const amount = place?.amount ?? item.amount;
+
 	return html`
 		<li>
 			<a class="stock-row" href=${`#/${area}/${item.id}`} aria-current=${selected ? 'true' : null} onClick=${onSelect}>
 				<${ProductImage} item=${item} baseUrl=${config.classicBase} />
 				<span class="stock-text">
 					<span class="stock-name">${item.name}</span>
-					<span class="stock-location">${item.locations.map(location => location.name).join(', ')}</span>
+					<span class="stock-location">${place ? `${place.name}${place.opened > 0 ? `, ${t('place.opened', { amount: formatAmount(place.opened, config.locale) })}` : ''}` : placesText(item, t, config.locale)}</span>
 					<span class=${'due due-' + item.status}>${dueText(item, t, config.locale)}</span>
 				</span>
 				<span class="stock-amount">
-					<strong>${formatAmount(item.amount, config.locale)}</strong>
-					<span>${unitName(item.unit, item.amount)}</span>
+					<strong>${formatAmount(amount, config.locale)}</strong>
+					<span>${unitName(item.unit, amount)}</span>
 				</span>
 			</a>
 		</li>`;
@@ -139,7 +143,7 @@ function StockOverview({ api, t, config, routeId, showToast })
 								${key === 'stock.groupOverdue' && html`<a class="group-action" href="#/stock/cleanup">${t('cleanup.open')}</a>`}
 							</div>
 							<ul class="stock-list">
-								${items.map(item => html`<${StockRow} key=${item.id} item=${item} selected=${item === selected} t=${t} config=${config} onSelect=${onSelect} />`)}
+								${items.map(item => html`<${StockRow} key=${item.id} item=${item} locationId=${locationId} selected=${item === selected} t=${t} config=${config} onSelect=${onSelect} />`)}
 							</ul>
 						</section>`;
 				})}

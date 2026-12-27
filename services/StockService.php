@@ -1588,13 +1588,13 @@ class StockService extends BaseService
 		}
 		elseif ($logRow->transaction_type === self::TRANSACTION_TYPE_TRANSFER_TO)
 		{
-			$stockRow = $this->DB->stock()->where('stock_id = :1 AND location_id = :2', $logRow->stock_id, $logRow->location_id)->fetch();
+			$stockRow = $this->FindBookedStockRow($logRow, $logRow->opened_date !== null, $logRow->amount);
 			if ($stockRow === null)
 			{
-				throw new \Exception('Booking does not exist or was already undone');
+				throw new \Exception('Booking has subsequent dependent bookings, undo not possible');
 			}
 
-			$newAmount = $stockRow->amount - $logRow->amount;
+			$newAmount = round($stockRow->amount - $logRow->amount, 6);
 			if ($newAmount == 0)
 			{
 				$stockRow->delete();
@@ -1616,7 +1616,7 @@ class StockService extends BaseService
 		elseif ($logRow->transaction_type === self::TRANSACTION_TYPE_TRANSFER_FROM)
 		{
 			// Add corresponding amount back to stock
-			$stockRow = $this->DB->stock()->where('stock_id = :1 AND location_id = :2', $logRow->stock_id, $logRow->location_id)->fetch();
+			$stockRow = $this->FindBookedStockRow($logRow, $logRow->opened_date !== null, 0);
 			if ($stockRow === null)
 			{
 				$stockRow = $this->DB->stock()->createRow([
@@ -1627,6 +1627,8 @@ class StockService extends BaseService
 					'stock_id' => $logRow->stock_id,
 					'price' => $logRow->price,
 					'opened_date' => $logRow->opened_date,
+					'open' => $logRow->opened_date !== null,
+					'location_id' => $logRow->location_id,
 					'note' => $logRow->note,
 					'shopping_location_id' => $logRow->shopping_location_id
 				]);
@@ -1648,8 +1650,13 @@ class StockService extends BaseService
 		elseif ($logRow->transaction_type === self::TRANSACTION_TYPE_PRODUCT_OPENED)
 		{
 			// Remove opened flag from corresponding stock entry
-			$stockRows = $this->DB->stock()->where('stock_id = :1 AND amount = :2 AND purchased_date = :3', $logRow->stock_id, $logRow->amount, $logRow->purchased_date)->limit(1);
-			$stockRows->update([
+			$stockRow = $this->FindBookedStockRow($logRow, true, $logRow->amount);
+			if ($stockRow === null || abs($stockRow->amount - $logRow->amount) > 0.000001)
+			{
+				throw new \Exception('Booking has subsequent dependent bookings, undo not possible');
+			}
+
+			$stockRow->update([
 				'open' => 0,
 				'opened_date' => null,
 				'best_before_date' => $logRow->best_before_date // Is only relevant when the product has "Default due days after opened", but also doesn't hurt for other products
@@ -1955,5 +1962,14 @@ class StockService extends BaseService
 	{
 		$shoppingListRow = $this->DB->shopping_lists()->where('id = :1', $listId)->fetch();
 		return $shoppingListRow !== null;
+	}
+
+	// Stock entries of one purchase share their stock_id, also when they are at different locations or only some are opened
+	private function FindBookedStockRow($logRow, bool $isOpen, float $minAmount)
+	{
+		$stockRows = $this->DB->stock()->where('stock_id = :1 AND location_id = :2 AND open = :3', $logRow->stock_id, $logRow->location_id, $isOpen ? 1 : 0)->fetchAll();
+		$stockRows = array_filter($stockRows, fn($stockRow) => $stockRow->amount - $minAmount > -0.000001);
+		usort($stockRows, fn($a, $b) => abs($a->amount - $minAmount) <=> abs($b->amount - $minAmount));
+		return $stockRows[0] ?? null;
 	}
 }

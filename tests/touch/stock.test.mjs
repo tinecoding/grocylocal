@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildStockItems, defaultDueDate, dueText, filterStock } from '../../public/touch/model/stock.js';
+import { buildStockItems, defaultDueDate, dueText, filterStock, placesText } from '../../public/touch/model/stock.js';
 import { createT } from '../../public/touch/i18n.js';
 
 const today = '2026-12-26';
@@ -133,4 +133,43 @@ test('defaultDueDate follows the product setting', () =>
 	assert.equal(defaultDueDate({ default_best_before_days: -1 }, today), '2999-12-31');
 	assert.equal(defaultDueDate({ default_best_before_days: 0 }, today), null);
 	assert.equal(defaultDueDate({ default_best_before_days: 7 }, today), '2027-01-02');
+});
+
+const milk = (overrides = {}) => buildStockItems({
+	stock: [row(1, today, { amount: 17, amount_aggregated: 17, amount_opened: 2 }), row(9, today, { is_aggregated_amount: 1, amount: 0, amount_aggregated: 21, amount_opened_aggregated: 2 })],
+	products: [product(1, 'H-Milch', { parent_product_id: 9, move_on_open: 1, default_consume_location_id: 2 }), product(2, 'Andere', { parent_product_id: 9, qu_id_stock: 4 }), product(9, 'Milch')],
+	missing: [], units, today, dueSoonDays: 5,
+	locations: [{ id: 2, name: 'Kühlschrank' }, { id: 5, name: 'Keller' }, { id: 6, name: 'Küche' }],
+	entries: [
+		{ product_id: 1, location_id: 5, amount: 9, open: 0 }, { product_id: 1, location_id: 5, amount: 3, open: 0 },
+		{ product_id: 1, location_id: 6, amount: 2, open: 0 }, { product_id: 1, location_id: 6, amount: 1, open: 1 },
+		{ product_id: 1, location_id: 2, amount: 2, open: 1 }, { product_id: 2, location_id: 6, amount: 4, open: 0 }
+	],
+	...overrides
+});
+
+test('amounts are given for each place, the largest first', () =>
+{
+	const item = milk().find(entry => entry.id === 1);
+	assert.deepEqual(item.places.map(place => [place.name, place.amount, place.opened, place.ownUnopened]), [['Keller', 12, 0, 12], ['Küche', 3, 1, 2], ['Kühlschrank', 2, 2, 0]]);
+	assert.equal(placesText(item, createT('de'), 'de'), 'Keller 12, Küche 3 (1 offen), Kühlschrank 2 offen');
+	assert.deepEqual([item.consumeFrom, item.openTo], [2, 2]);
+	assert.equal(placesText(single(today), createT('de'), 'de'), 'Kühlschrank');
+});
+
+test('a parent product adds up the places of its sub products', () =>
+{
+	const parent = milk().find(entry => entry.id === 9);
+	assert.deepEqual(parent.places.map(place => [place.name, place.amount, place.ownAmount]), [['Keller', 12, 0], ['Küche', 7, 0], ['Kühlschrank', 2, 0]]);
+	assert.deepEqual([parent.placesKnown, parent.children.map(child => child.id)], [true, [1, 2]]);
+	assert.equal(filterStock(milk(), { search: '', filter: 'all', locationId: 5 }).length, 2);
+});
+
+test('amounts are converted like Grocy does or left out when they do not fit', () =>
+{
+	const conversions = [{ product_id: null, from_qu_id: 4, to_qu_id: 3, factor: 9 }, { product_id: 2, from_qu_id: 4, to_qu_id: 3, factor: 0.5 }];
+	const wrong = milk({ conversions }).find(entry => entry.id === 9);
+	assert.equal(wrong.places.find(place => place.id === 6).amount, 5);
+	assert.equal(wrong.placesKnown, false);
+	assert.equal(placesText(wrong, createT('de'), 'de'), 'Keller, Küche, Kühlschrank');
 });
