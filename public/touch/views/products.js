@@ -4,6 +4,7 @@ import { errorText } from '../i18n.js';
 import { createLoader } from '../loader.js';
 import { buildProducts, childCandidates, filterProducts, missingConversions, parentCandidates } from '../model/products.js';
 import { ProductImage, Sheet, useAction } from '../ui.js';
+import { BulkEditSheet } from './bulk-edit.js';
 import { useProductSheet } from './product-sheet.js';
 import { ProductForm } from './product-form.js';
 import { Check } from './recipe.js';
@@ -14,14 +15,14 @@ const MAX_RESULTS = 50;
 
 async function loadProducts(api)
 {
-	const [products, groups] = await Promise.all([api.get('/objects/products'), api.get('/objects/product_groups')]);
-	return buildProducts({ products, groups });
+	const [products, groups, locations] = await Promise.all([api.get('/objects/products'), api.get('/objects/product_groups'), api.get('/objects/locations')]);
+	return { items: buildProducts({ products, groups, locations }), groups, locations };
 }
 
 // Search, filter and position survive other areas and the classic form
 function useRememberedView()
 {
-	const [view, setView] = useState(() => ({ search: '', filter: 'all', scroll: 0, ...JSON.parse(window.sessionStorage.getItem(VIEW_KEY) ?? '{}') }));
+	const [view, setView] = useState(() => ({ search: '', filter: 'all', noGroup: false, scroll: 0, ...JSON.parse(window.sessionStorage.getItem(VIEW_KEY) ?? '{}') }));
 	const current = useRef(view);
 	current.current = { ...view, scroll: current.current.scroll };
 
@@ -208,7 +209,8 @@ function ProductPanel({ item, items, api, t, config, onChanged, onEdit, reload }
 
 export function ProductsView({ api, t, config, routeId, showToast })
 {
-	const [items, setItems] = useState(null);
+	const [data, setData] = useState(null);
+	const items = data?.items ?? null;
 	const [error, setError] = useState(null);
 	const [view, changeView] = useRememberedView();
 	const [loader] = useState(() => createLoader(() => loadProducts(api)));
@@ -218,7 +220,7 @@ export function ProductsView({ api, t, config, routeId, showToast })
 	{
 		try
 		{
-			await loader.run(setItems);
+			await loader.run(setData);
 			setError(null);
 		}
 		catch (reason)
@@ -323,7 +325,47 @@ export function ProductsView({ api, t, config, routeId, showToast })
 	const visible = items && filterProducts(items, view);
 	const selected = items?.find(item => String(item.id) === routeId);
 	const edited = items?.find(item => String(item.id) === editing);
-	const count = filter => filterProducts(items, { search: view.search, filter }).length;
+	const count = filter => filterProducts(items, { ...view, filter }).length;
+
+	// null while products are opened by a tap instead of chosen
+	const [chosenIds, setChosenIds] = useState(null);
+	const [changing, setChanging] = useState(false);
+	const [failed, setFailed] = useState([]);
+	const chosen = chosenIds && items ? items.filter(item => chosenIds.includes(item.id)) : [];
+	const allVisibleChosen = Boolean(chosenIds) && visible?.every(item => chosenIds.includes(item.id));
+	const toggle = (list, on) =>
+	{
+		const ids = list.map(item => item.id);
+		setChosenIds(current => on ? [...new Set([...current, ...ids])] : current.filter(id => !ids.includes(id)));
+	};
+	const startChoosing = start =>
+	{
+		setFailed([]);
+		setChosenIds(start ? [] : null);
+	};
+	const onBulkChanged = async ({ changed, failed: notChanged, undo }) =>
+	{
+		setChanging(false);
+		// What failed stays chosen for another try
+		setChosenIds(notChanged.map(({ product }) => product.id));
+		setFailed(notChanged);
+		showToast({
+			text: t(changed === 1 ? 'toast.bulkOne' : 'toast.bulk', { count: changed }),
+			undo: changed > 0 && (async () =>
+			{
+				try
+				{
+					await undo((done, count) => showToast({ text: t('bulk.undoing', { done, count }) }));
+				}
+				finally
+				{
+					await reload();
+				}
+			})
+		});
+		await reload();
+	};
+
 
 	return html`
 		<div class="narrow">
@@ -331,7 +373,10 @@ export function ProductsView({ api, t, config, routeId, showToast })
 				<a class="group-action" href="#/more">${t('ha.back')}</a>
 				${config.canEditProducts && html`<a class="group-action" href="#/products/new" onClick=${onSelect}>${t('products.new')}</a>`}
 			</div>
-			<header class="page-header"><h1>${t('products.title')}</h1></header>
+			<div class="group-head products-head">
+				<header class="page-header"><h1>${t('products.title')}</h1></header>
+				${config.canEditProducts && items && html`<button class="group-action" type="button" onClick=${() => startChoosing(!chosenIds)}>${t(chosenIds ? 'bulk.done' : 'bulk.start')}</button>`}
+			</div>
 			${error && html`
 				<div class="notice notice-error" role="alert">
 					<p>${errorText(error, t)}</p>
@@ -347,9 +392,32 @@ export function ProductsView({ api, t, config, routeId, showToast })
 								${t('products.' + name)} <span class="chip-count">${count(name)}</span>
 							</button>`)}
 					</div>
+					<button class="chip chip-single" type="button" aria-pressed=${String(view.noGroup)} onClick=${() => changeView({ noGroup: !view.noGroup })}>
+						${t('products.noGroup')} <span class="chip-count">${filterProducts(items, { ...view, noGroup: true }).length}</span>
+					</button>
 				</div>
+				${failed.length > 0 && html`<p class="notice notice-error" role="alert">${t('bulk.failed', { names: failed.map(({ product }) => product.name).join(', '), reason: errorText(failed[0].error, t) })}</p>`}
+				${chosenIds && visible.length > 0 && html`<button class="group-action" type="button" onClick=${() => toggle(visible, !allVisibleChosen)}>${t(allVisibleChosen ? 'bulk.selectNone' : 'bulk.selectAll', { count: visible.length })}</button>`}
 				${visible.length === 0 && html`<p class="notice" role="status">${t('products.noMatch')}</p>`}
-				<ul class="link-list">
+				${chosenIds && html`
+					<ul class="shopping-list">
+						${visible.map(item =>
+						{
+							const isChosen = chosenIds.includes(item.id);
+							return html`
+								<li key=${item.id} class="shopping-item">
+									<button class="shopping-row select-row" type="button" role="checkbox" aria-checked=${String(isChosen)} onClick=${() => toggle([item], !isChosen)}>
+										<${Check} checked=${isChosen} />
+										<span class="shopping-text">
+											<span class="stock-name">${item.name}</span>
+											<span class="stock-location">${[item.group?.name ?? t('bulk.noGroup'), item.location?.name].filter(Boolean).join(', ')}</span>
+										</span>
+									</button>
+								</li>`;
+						})}
+					</ul>
+					${chosen.length > 0 && html`<div class="submit-bar"><button class="button" type="button" onClick=${() => setChanging(true)}>${t(chosen.length === 1 ? 'bulk.changeOne' : 'bulk.change', { count: chosen.length })}</button></div>`}`}
+				${!chosenIds && html`<ul class="link-list">
 					${visible.map(item => html`
 						<li key=${item.id}>
 							<a href=${'#/products/' + item.id} onClick=${onSelect}>
@@ -357,7 +425,8 @@ export function ProductsView({ api, t, config, routeId, showToast })
 								${roleText(item, t) && html`<span class="link-hint">${roleText(item, t)}</span>`}
 							</a>
 						</li>`)}
-				</ul>`}
+				</ul>`}`}
+			${changing && chosen.length > 0 && html`<${BulkEditSheet} items=${chosen} groups=${data.groups} locations=${data.locations} api=${api} t=${t} config=${config} onChanged=${onBulkChanged} onClose=${() => setChanging(false)} />`}
 			${editing && items && (editing === 'new' || edited) && html`
 				<${Sheet} key=${'form-' + editing} title=${edited?.name ?? t('products.new')} closeLabel=${t('close')} onClose=${() => leaving ? keepEditing() : leave('close')}>
 					${leaving && html`

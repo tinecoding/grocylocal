@@ -4,7 +4,7 @@ import { normalize } from './format.js';
 const byName = (a, b) => a.name.localeCompare(b.name, 'de');
 
 // Only active products are listed, but inactive sub products also decide what Grocy allows
-export function buildProducts({ products, groups })
+export function buildProducts({ products, groups, locations })
 {
 	const items = new Map(products.map(product => [product.id, { id: product.id, name: product.name, active: product.active === 1, product, parent: null, children: [] }]));
 	for (const item of items.values())
@@ -19,9 +19,10 @@ export function buildProducts({ products, groups })
 
 	for (const item of items.values())
 	{
-		const group = groups.find(entry => entry.id === item.product.product_group_id);
+		item.group = groups.find(entry => entry.id === item.product.product_group_id);
+		item.location = locations.find(entry => entry.id === item.product.location_id);
 		item.children.sort(byName);
-		item.searchText = [item.name, item.parent?.name, group?.name].filter(Boolean).map(normalize).join('\n');
+		item.searchText = [item.name, item.parent?.name, item.group?.name].filter(Boolean).map(normalize).join('\n');
 	}
 
 	return [...items.values()].filter(item => item.active).sort(byName);
@@ -33,10 +34,10 @@ const roles = {
 	single: item => item.children.length === 0 && !item.parent
 };
 
-export function filterProducts(items, { search, filter })
+export function filterProducts(items, { search, filter, noGroup = false })
 {
 	const text = normalize(search);
-	return items.filter(item => roles[filter](item) && item.searchText.includes(text));
+	return items.filter(item => roles[filter](item) && (!noGroup || !item.group) && item.searchText.includes(text));
 }
 
 // Grocy supports a single level: a product with sub products cannot become one itself

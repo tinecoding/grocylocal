@@ -7,12 +7,12 @@ const products = [
 	product(1, 'Butter'),
 	product(2, 'Kerrygold', { parent_product_id: 1 }),
 	product(3, 'Butter Milsani'),
-	product(4, 'Äpfel', { product_group_id: 5 }),
+	product(4, 'Äpfel', { product_group_id: 5, location_id: 1 }),
 	product(5, 'Milch'),
 	product(6, 'H-Milch', { parent_product_id: 5, active: 0 }),
 	product(7, 'Altes', { active: 0 })
 ];
-const items = buildProducts({ products, groups: [{ id: 5, name: 'Obst' }] });
+const items = buildProducts({ products, groups: [{ id: 5, name: 'Obst' }], locations: [{ id: 1, name: 'Keller' }] });
 const names = list => list.map(item => item.name);
 const byId = id => items.find(item => item.id === id);
 
@@ -31,6 +31,13 @@ test('search covers name, parent and group, filters separate the roles', () =>
 	assert.deepEqual(names(filterProducts(items, { search: 'apfel', filter: 'all' })), ['Äpfel']);
 	assert.deepEqual(names(filterProducts(items, { search: '', filter: 'parents' })), ['Butter', 'Milch']);
 	assert.deepEqual(names(filterProducts(items, { search: '', filter: 'single' })), ['Äpfel', 'Butter Milsani']);
+});
+
+test('products without group can be filtered in addition to the role', () =>
+{
+	assert.deepEqual(names(filterProducts(items, { search: '', filter: 'single', noGroup: true })), ['Butter Milsani']);
+	assert.equal(byId(4).group.name, 'Obst');
+	assert.equal(byId(4).location.name, 'Keller');
 });
 
 test('only products without sub products can become one, chosen ones stay visible', () =>

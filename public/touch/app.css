@@ -392,6 +392,16 @@ svg {
 	opacity: 0.8;
 }
 
+/* Filter that adds to the others */
+.chip-single {
+	flex: 0 0 auto;
+	background: var(--sunken);
+}
+
+.products-head {
+	margin-top: 0;
+}
+
 /* Long filter names on phones: the count moves below the name */
 @media (max-width: 699.98px) {
 	.chips-stacked .chip {
@@ -1224,7 +1234,7 @@ svg {
 }
 
 /* Saving stays in reach below long lists */
-.sheet-submit {
+.sheet .sheet-submit {
 	position: sticky;
 	bottom: 0;
 	padding: 4px 0 8px;
@@ -1478,4 +1488,15 @@ h3 {
 		width: 48px;
 		height: 48px;
 	}
+}
+
+/* The undo message must not cover the button for the next change */
+body:has(.toast) .submit-bar {
+	margin-bottom: 76px;
+	transform: translateY(-76px);
+}
+
+/* All choices fit next to each other in the narrower scan form */
+.form .chip {
+	padding-inline: 4px;
 }

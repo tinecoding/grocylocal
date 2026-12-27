@@ -69,8 +69,11 @@ async function loadForm(api)
 // Inactive entries are only offered while the product still uses them
 const usable = (entries, ...used) => entries.filter(entry => entry.active !== 0 || used.includes(entry.id)).sort((a, b) => a.name.localeCompare(b.name, 'de'));
 
+const createPlain = (api, fields) => api.post('/objects/products', fields).then(result => Number(result.created_object_id));
+
 // Without "item" a new product is created. onDirty tells whether something would be lost ("saving" while it is stored).
-export function ProductForm({ item, api, t, config, onDirty, onSaved, onCancel })
+// "head" replaces the title, "nameNotice" gets the name and may return something that has to be solved instead of saving.
+export function ProductForm({ item, name: initialName = '', head: ownHead, submitLabel, nameNotice, create = createPlain, api, t, config, onDirty = () => {}, onSaved, onCancel })
 {
 	const [data, setData] = useState(null);
 	const [form, setForm] = useState(null);
@@ -89,7 +92,7 @@ export function ProductForm({ item, api, t, config, onDirty, onSaved, onCancel }
 			const loaded = await loadForm(api);
 			const values = product
 				? buildForm(product, loaded.direct, locale)
-				: newForm({ settings: config.userSettings, groups: usable(loaded.groups), locations: usable(loaded.locations), units: usable(loaded.units), locale });
+				: { ...newForm({ settings: config.userSettings, groups: usable(loaded.groups), locations: usable(loaded.locations), units: usable(loaded.units), locale }), name: initialName };
 			setData(loaded);
 			setInitial(JSON.stringify(values));
 			setForm(values);
@@ -120,7 +123,7 @@ export function ProductForm({ item, api, t, config, onDirty, onSaved, onCancel }
 	}, [dirty]);
 
 	const title = product ? t('form.title', { name: product.name }) : t('scan.newTitle');
-	const head = html`<div class="product-head"><h2>${title}</h2></div>`;
+	const head = ownHead ?? html`<div class="product-head"><h2>${title}</h2></div>`;
 
 	if (!form)
 	{
@@ -138,6 +141,8 @@ export function ProductForm({ item, api, t, config, onDirty, onSaved, onCancel }
 	const flags = config.featureFlags;
 	const minStockParent = item?.parent?.product.cumulate_min_stock_amount_of_sub_products === 1 ? item.parent : null;
 
+	const notice = nameNotice?.(form.name);
+
 	const submit = event =>
 	{
 		event.preventDefault();
@@ -150,7 +155,7 @@ export function ProductForm({ item, api, t, config, onDirty, onSaved, onCancel }
 			{
 				result = product
 					? { name, undo: await saveProduct(api, { product, ...diffForm(product, data.direct, form, locale) }) }
-					: { name, id: Number((await api.post('/objects/products', newProduct(form))).created_object_id) };
+					: { name, id: await create(api, newProduct(form)) };
 			}
 			catch (error)
 			{
@@ -168,6 +173,7 @@ export function ProductForm({ item, api, t, config, onDirty, onSaved, onCancel }
 				<span>${t('scan.name')}</span>
 				<input class="field" type="text" autocomplete="off" aria-invalid=${String(errors.includes('name'))} value=${form.name} onInput=${event => set({ name: event.target.value })} />
 			</label>
+			${notice}
 			${data.groups.length > 0 && html`<${Select} label=${t('scan.group')} value=${form.groupId} onChange=${groupId => set({ groupId })} options=${usable(data.groups, form.groupId)} empty=${t('scan.noGroup')} />`}
 			${flags.GROCY_FEATURE_FLAG_STOCK_LOCATION_TRACKING && html`<${Select} label=${t('product.location')} value=${form.locationId} onChange=${locationId => set({ locationId })} options=${usable(data.locations, form.locationId)} />`}
 			${flags.GROCY_FEATURE_FLAG_STOCK_BEST_BEFORE_DATE_TRACKING && html`
@@ -205,7 +211,7 @@ export function ProductForm({ item, api, t, config, onDirty, onSaved, onCancel }
 				${saving.busy && html`<p class="hint" role="status">${t('form.saving')}</p>`}
 				${dirty && errors.length > 0 && html`<p class="hint" role="status">${t('form.check', { fields: errors.map(name => t('form.field.' + name)).join(', ') })}</p>`}
 				<div class="actions">
-					<button class="button" type="submit" disabled=${saving.busy || !valid || !dirty}>${t('ha.save')}</button>
+					<button class="button" type="submit" disabled=${saving.busy || !valid || notice || (product && !dirty)}>${submitLabel ?? t('ha.save')}</button>
 					<button class="button button-quiet" type="button" disabled=${saving.busy} onClick=${onCancel}>${t('purchase.back')}</button>
 				</div>
 			</div>

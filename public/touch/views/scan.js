@@ -6,6 +6,7 @@ import { NEVER_EXPIRES, formatAmount, normalize, toIsoDate, toLocaleTag, unitNam
 import { buildScanItem, choosePurchaseUnit, lastPrice } from '../model/scan.js';
 import { dueText } from '../model/stock.js';
 import { ProductImage, useAction } from '../ui.js';
+import { ProductForm } from './product-form.js';
 import { PurchaseForm } from './purchase-form.js';
 
 const formatDate = (isoDate, locale) => new Intl.DateTimeFormat(toLocaleTag(locale), { timeZone: 'UTC' }).format(new Date(isoDate.slice(0, 10)));
@@ -170,24 +171,11 @@ async function fetchPicture(url, code)
 
 function NewProduct({ result, base, api, t, config, onCreated, onNext })
 {
-	const preset = (name, options) =>
-	{
-		const id = Number(config.userSettings?.['product_presets_' + name]);
-		return options.some(option => option.id === id) ? id : null;
-	};
-	const presetDays = Number(config.userSettings?.product_presets_default_due_days ?? 0);
-	const [name, setName] = useState(result.name);
-	const [locationId, setLocationId] = useState(preset('location_id', base.locations) ?? base.locations[0]?.id);
-	const [unitId, setUnitId] = useState(preset('qu_id', base.units) ?? base.units[0]?.id);
-	const [groupId, setGroupId] = useState(preset('product_group_id', base.groups));
-	const [days, setDays] = useState(presetDays > 0 ? String(presetDays) : '');
-	const [never, setNever] = useState(presetDays === -1);
 	const [picture, setPicture] = useState(null);
 	const progress = useRef({});
-	const { busy, error, run } = useAction(t);
-	const tracksDueDate = config.featureFlags.GROCY_FEATURE_FLAG_STOCK_BEST_BEFORE_DATE_TRACKING;
-	const validDays = never || !tracksDueDate || /^\d{0,5}$/.test(days.trim());
-	const existing = progress.current.productId ? null : base.products.find(product => normalize(product.name) === normalize(name));
+	const linking = useAction(t);
+	// Once stored, the product itself must not count as already existing
+	const findExisting = name => progress.current.productId ? null : base.products.find(product => normalize(product.name) === normalize(name));
 
 	useEffect(() =>
 	{
@@ -215,63 +203,31 @@ function NewProduct({ result, base, api, t, config, onCreated, onNext })
 		};
 	}, []);
 
-	const submit = event =>
+	const link = product => linking.run(async () =>
 	{
-		event.preventDefault();
-		run(async () =>
-		{
-			const dueDays = never ? -1 : Number(days.trim() || 0);
-			const productId = await createProduct(api, { code: result.code, data: { name: name.trim(), locationId, unitId, groupId, dueDays, picture }, progress: progress.current });
-			await onCreated(productId);
-		});
-	};
-	const link = () => run(async () =>
-	{
-		await linkBarcode(api, existing.id, result.code, existing.qu_id_purchase);
-		await onCreated(existing.id);
+		await linkBarcode(api, product.id, result.code, product.qu_id_purchase);
+		await onCreated(product.id);
 	});
-	const select = (label, value, onChange, options, empty) => html`
-		<label class="form-row">
-			<span>${t(label)}</span>
-			<select class="field" value=${value ?? ''} onChange=${event => onChange(event.target.value ? Number(event.target.value) : null)}>
-				${empty && html`<option value="">${t(empty)}</option>`}
-				${options.map(option => html`<option key=${option.id} value=${option.id}>${option.name}</option>`)}
-			</select>
-		</label>`;
 
-	return html`
+	const nameNotice = name =>
+	{
+		const existing = findExisting(name);
+		return existing && html`
+			<div class="notice">
+				<p>${t('scan.exists', { name: existing.name })}</p>
+				${linking.error && html`<p class="notice notice-error" role="alert">${linking.error}</p>`}
+				<button class="button" type="button" disabled=${linking.busy} onClick=${() => link(existing)}>${t('scan.link')}</button>
+			</div>`;
+	};
+
+	const head = html`
 		<h2>${t('scan.newTitle')}</h2>
 		<p class="hint">${t(result.name ? 'scan.found' : result.lookupFailed ? 'scan.lookupFailed' : 'scan.notFound', { code: result.code })}</p>
-		${picture && html`<img class="scan-picture" src=${picture.url} alt="" />`}
-		<form class="form" onSubmit=${submit}>
-			<label class="form-row">
-				<span>${t('scan.name')}</span>
-				<input class="field" type="text" autocomplete="off" value=${name} onInput=${event => setName(event.target.value)} />
-			</label>
-			${existing && html`
-				<div class="notice">
-					<p>${t('scan.exists', { name: existing.name })}</p>
-					<button class="button" type="button" disabled=${busy} onClick=${link}>${t('scan.link')}</button>
-				</div>`}
-			${select('product.location', locationId, setLocationId, base.locations)}
-			${select('scan.unit', unitId, setUnitId, base.units)}
-			${base.groups.length > 0 && select('scan.group', groupId, setGroupId, base.groups, 'scan.noGroup')}
-			${tracksDueDate && html`
-				<label class="form-row">
-					<span>${t('scan.days')}</span>
-					<input class="field" type="text" inputmode="numeric" autocomplete="off" value=${never ? '' : days} disabled=${never} onInput=${event => setDays(event.target.value)} />
-				</label>
-				<label class="form-check">
-					<input type="checkbox" checked=${never} onChange=${event => setNever(event.target.checked)} />
-					<span>${t('product.noDueDate')}</span>
-				</label>`}
-			${error && html`<p class="notice notice-error" role="alert">${error}</p>`}
-			${busy && html`<p class="hint" role="status">${t('scan.saving')}</p>`}
-			<div class="actions">
-				<button class="button" type="submit" disabled=${busy || !name.trim() || existing || !validDays || !locationId || !unitId}>${t('scan.create')}</button>
-				<button class="button button-quiet" type="button" disabled=${busy} onClick=${onNext}>${t('purchase.back')}</button>
-			</div>
-		</form>`;
+		${picture && html`<img class="scan-picture" src=${picture.url} alt="" />`}`;
+
+	return html`<${ProductForm} head=${head} name=${result.name} nameNotice=${nameNotice} submitLabel=${t('scan.create')} api=${api} t=${t} config=${config}
+		create=${(_, fields) => createProduct(api, { code: result.code, fields, picture, progress: progress.current })}
+		onSaved=${({ id }) => onCreated(id)} onCancel=${onNext} />`;
 }
 
 export function ScanView({ api, t, config, showToast })

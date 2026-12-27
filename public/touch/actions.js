@@ -266,6 +266,44 @@ export async function saveProduct(api, { product, changes, added, changed, remov
 	return undoSave;
 }
 
+// Sets the same fields for several products. One that fails does not stop the others.
+export async function changeProducts(api, products, fields, onProgress)
+{
+	const pending = products
+		.map(product => ({ product, changes: Object.fromEntries(Object.entries(fields).filter(([key, value]) => product[key] !== value)) }))
+		.filter(({ changes }) => Object.keys(changes).length > 0);
+	const saved = [];
+	const failed = [];
+
+	for (const [index, { product, changes }] of pending.entries())
+	{
+		try
+		{
+			await api.put(`/objects/products/${product.id}`, changes);
+			saved.push({ id: product.id, before: Object.fromEntries(Object.keys(changes).map(key => [key, product[key]])) });
+		}
+		catch (error)
+		{
+			failed.push({ product, error });
+		}
+		onProgress(index + 1, pending.length);
+	}
+
+	const undoChanges = async onUndone =>
+	{
+		const count = saved.length;
+		while (saved.length > 0)
+		{
+			const { id, before } = saved.at(-1);
+			await api.put(`/objects/products/${id}`, before);
+			saved.pop();
+			onUndone(count - saved.length, count);
+		}
+	};
+
+	return { changed: saved.length, failed, undo: undoChanges };
+}
+
 // Repeated taps get the promise of the running call instead of starting a second one
 export function once(fn)
 {
@@ -426,17 +464,17 @@ export function linkBarcode(api, productId, code, unitId)
 }
 
 // "progress" survives a failed attempt, so that a retry continues instead of creating the product again
-export async function createProduct(api, { code, data, progress })
+export async function createProduct(api, { code, fields, picture, progress })
 {
 	if (!progress.productId)
 	{
 		let pictureName;
-		if (data.picture)
+		if (picture)
 		{
 			try
 			{
-				await api.putFile(`/files/productpictures/${encodeURIComponent(btoa(data.picture.fileName))}`, data.picture.blob);
-				pictureName = data.picture.fileName;
+				await api.putFile(`/files/productpictures/${encodeURIComponent(btoa(picture.fileName))}`, picture.blob);
+				pictureName = picture.fileName;
 			}
 			catch (error)
 			{
@@ -445,20 +483,13 @@ export async function createProduct(api, { code, data, progress })
 		}
 
 		const { created_object_id: productId } = await api.post('/objects/products', {
-			name: data.name,
-			location_id: data.locationId,
-			qu_id_stock: data.unitId,
-			qu_id_purchase: data.unitId,
-			qu_id_consume: data.unitId,
-			qu_id_price: data.unitId,
-			product_group_id: data.groupId,
-			default_best_before_days: data.dueDays,
+			...fields,
 			...pictureName && { picture_file_name: pictureName }
 		});
 		progress.productId = Number(productId);
 	}
 
-	await linkBarcode(api, progress.productId, code, data.unitId);
+	await linkBarcode(api, progress.productId, code, fields.qu_id_purchase);
 	return progress.productId;
 }
 

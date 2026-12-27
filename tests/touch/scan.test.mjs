@@ -131,14 +131,14 @@ test('a failing search and codes without number still allow entering the product
 	assert.ok(!text.calls.some(([, path]) => path.includes('external-lookup')));
 });
 
-const draft = { name: 'Nutella', locationId: 10, unitId: 2, groupId: null, dueDays: -1 };
+const draft = { name: 'Nutella', location_id: 10, qu_id_stock: 2, qu_id_purchase: 2, qu_id_consume: 2, qu_id_price: 2, product_group_id: null, default_best_before_days: -1 };
 
 test('a product is created with its barcode', async () =>
 {
 	const api = fakeApi({ '/objects/products': { created_object_id: 400 }, '/objects/product_barcodes': {} });
-	assert.equal(await createProduct(api, { code: '3017', data: draft, progress: {} }), 400);
+	assert.equal(await createProduct(api, { code: '3017', fields: draft, progress: {} }), 400);
 	assert.deepEqual(api.calls, [
-		['POST', '/objects/products', { name: 'Nutella', location_id: 10, qu_id_stock: 2, qu_id_purchase: 2, qu_id_consume: 2, qu_id_price: 2, product_group_id: null, default_best_before_days: -1 }],
+		['POST', '/objects/products', draft],
 		['POST', '/objects/product_barcodes', { product_id: 400, barcode: '3017', qu_id: 2, amount: 1 }]
 	]);
 });
@@ -148,9 +148,9 @@ test('a retry after a failed barcode does not create the product twice', async (
 	let fail = true;
 	const api = fakeApi({ '/objects/products': { created_object_id: 400 }, '/objects/product_barcodes': () => fail ? new Error('no') : {} });
 	const progress = {};
-	await assert.rejects(createProduct(api, { code: '3017', data: draft, progress }));
+	await assert.rejects(createProduct(api, { code: '3017', fields: draft, progress }));
 	fail = false;
-	assert.equal(await createProduct(api, { code: '3017', data: draft, progress }), 400);
+	assert.equal(await createProduct(api, { code: '3017', fields: draft, progress }), 400);
 	assert.equal(api.calls.filter(([, path]) => path === '/objects/products').length, 1);
 });
 
@@ -158,10 +158,10 @@ test('a picture that cannot be stored does not prevent the product', async () =>
 {
 	const picture = { fileName: '3017.jpg', blob: {} };
 	const bad = fakeApi({ '/files': new Error('no'), '/objects/products': { created_object_id: 400 } });
-	await createProduct(bad, { code: '3017', data: { ...draft, picture }, progress: {} });
+	await createProduct(bad, { code: '3017', fields: draft, picture, progress: {} });
 	assert.equal(bad.calls[1][2].picture_file_name, undefined);
 	const good = fakeApi({ '/objects/products': { created_object_id: 400 } });
-	await createProduct(good, { code: '3017', data: { ...draft, picture }, progress: {} });
+	await createProduct(good, { code: '3017', fields: draft, picture, progress: {} });
 	assert.equal(good.calls[0][1], '/files/productpictures/MzAxNy5qcGc=');
 	assert.equal(good.calls[1][2].picture_file_name, '3017.jpg');
 });

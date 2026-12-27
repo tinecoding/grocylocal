@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addToList, assignListItem, assignParents, consume, once, open, purchase, restoreListItem, saveProduct, storeListItem, undo, undoAll, undoPurchase } from '../../public/touch/actions.js';
+import { addToList, assignListItem, assignParents, changeProducts, consume, once, open, purchase, restoreListItem, saveProduct, storeListItem, undo, undoAll, undoPurchase } from '../../public/touch/actions.js';
 
 function fakeApi(responses = {})
 {
@@ -325,4 +325,41 @@ test('without changes nothing is sent', async () =>
 	const api = fakeApi();
 	await saveProduct(api, { product: save.product, changes: {}, added: [], changed: [], removed: [] });
 	assert.deepEqual(api.calls, []);
+});
+
+const several = [
+	{ id: 1, name: 'A', product_group_id: null, location_id: 2 },
+	{ id: 2, name: 'B', product_group_id: 7, location_id: 2 },
+	{ id: 3, name: 'C', product_group_id: 5, location_id: 9 }
+];
+
+test('several products are changed one by one, equal ones are skipped', async () =>
+{
+	const api = fakeApi();
+	const steps = [];
+	const { changed, failed, undo } = await changeProducts(api, several, { product_group_id: 7, location_id: 2 }, (done, count) => steps.push([done, count]));
+	assert.deepEqual(api.calls, [
+		['PUT', '/objects/products/1', { product_group_id: 7 }],
+		['PUT', '/objects/products/3', { product_group_id: 7, location_id: 2 }]
+	]);
+	assert.deepEqual([changed, failed, steps], [2, [], [[1, 2], [2, 2]]]);
+
+	api.calls.length = 0;
+	const back = [];
+	await undo((done, count) => back.push([done, count]));
+	assert.deepEqual(api.calls, [
+		['PUT', '/objects/products/3', { product_group_id: 5, location_id: 9 }],
+		['PUT', '/objects/products/1', { product_group_id: null }]
+	]);
+	assert.deepEqual(back, [[1, 2], [2, 2]]);
+});
+
+test('a product that cannot be changed does not stop the others', async () =>
+{
+	const api = fakeApi({ 'PUT /objects/products/1': new Error('nein') });
+	const { changed, failed, undo } = await changeProducts(api, several, { product_group_id: 7 }, () => {});
+	assert.deepEqual([changed, failed.map(({ product, error }) => [product.name, error.message])], [1, [['A', 'nein']]]);
+	api.calls.length = 0;
+	await undo(() => {});
+	assert.deepEqual(api.calls.map(([, path]) => path), ['/objects/products/3']);
 });
