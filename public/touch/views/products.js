@@ -5,6 +5,7 @@ import { createLoader } from '../loader.js';
 import { buildProducts, childCandidates, filterProducts, missingConversions, parentCandidates } from '../model/products.js';
 import { ProductImage, Sheet, useAction } from '../ui.js';
 import { useProductSheet } from './product-sheet.js';
+import { ProductForm } from './product-form.js';
 import { Check } from './recipe.js';
 
 const VIEW_KEY = 'grocy.touch.products';
@@ -142,7 +143,7 @@ function ChildRow({ item, api, t, config, reload })
 		</li>`;
 }
 
-function ProductPanel({ item, items, api, t, config, onChanged, reload })
+function ProductPanel({ item, items, api, t, config, onChanged, onEdit, reload })
 {
 	const [mode, setMode] = useState('details');
 	const removing = useAction(t);
@@ -199,9 +200,10 @@ function ProductPanel({ item, items, api, t, config, onChanged, reload })
 				${children.map(child => html`<${ChildRow} key=${child.id} item=${child} api=${api} t=${t} config=${config} reload=${reload} />`)}
 			</ul>`}
 		${config.canEditProducts && html`
-			${!item.parent && html`<button class="button button-wide" type="button" onClick=${() => setMode('children')}>${t('products.addChildren')}</button>`}
+			<button class="button button-wide" type="button" onClick=${onEdit}>${t('products.edit')}</button>
+			${!item.parent && html`<button class="button button-quiet button-wide" type="button" onClick=${() => setMode('children')}>${t('products.addChildren')}</button>`}
 			${item.children.length === 0 && html`<button class="button button-quiet button-wide" type="button" onClick=${() => setMode('parent')}>${t(item.parent ? 'products.changeParent' : 'products.chooseParent')}</button>`}
-			<a class="button button-quiet button-link button-wide" href=${`${config.classicBase}/product/${item.id}${FORM_RETURN}`}>${t('products.edit')}</a>`}`;
+			<a class="button button-quiet button-link button-wide" href=${`${config.classicBase}/product/${item.id}${FORM_RETURN}`}>${t('products.allFields')}</a>`}`;
 }
 
 export function ProductsView({ api, t, config, routeId, showToast })
@@ -245,15 +247,89 @@ export function ProductsView({ api, t, config, routeId, showToast })
 		}
 	}, [loaded]);
 
+	// Opening the address of a new product starts its form, leaving a changed form has to be confirmed
+	const [editing, setEditing] = useState(null);
+	const [leaving, setLeaving] = useState(null);
+	const dirty = useRef(false);
+	const stopEditing = () =>
+	{
+		dirty.current = false;
+		setLeaving(null);
+		setEditing(null);
+	};
+	useEffect(() =>
+	{
+		if (routeId === 'new' && config.canEditProducts)
+		{
+			setEditing('new');
+		}
+		else if (editing && editing !== routeId)
+		{
+			dirty.current === true ? setLeaving('route') : !dirty.current && stopEditing();
+		}
+	}, [routeId]);
+
+	const leave = target =>
+	{
+		if (dirty.current === 'saving')
+		{
+			return;
+		}
+		if (dirty.current)
+		{
+			setLeaving(target);
+			return;
+		}
+		stopEditing();
+		if (target === 'close' || (target === 'back' && editing === 'new'))
+		{
+			close();
+		}
+	};
+	const discard = () =>
+	{
+		dirty.current = false;
+		leave(leaving);
+	};
+	const keepEditing = () =>
+	{
+		setLeaving(null);
+		if (editing !== routeId)
+		{
+			onSelect();
+			window.location.hash = '#/products/' + editing;
+		}
+	};
+	const saved = async ({ name, id, undo }) =>
+	{
+		const isOpen = window.location.hash === '#/products/' + editing;
+		stopEditing();
+		if (!isOpen)
+		{
+			// Left with the back button while saving
+			showToast({ text: t('toast.saved', { name }), undo: undo && (async () => { await undo(); await reload(); }) });
+			await reload();
+			return;
+		}
+		if (id)
+		{
+			await reload();
+			window.location.replace('#/products/' + id);
+			return;
+		}
+		await onBooked({ text: t('toast.saved', { name }), undo });
+	};
+
 	const visible = items && filterProducts(items, view);
 	const selected = items?.find(item => String(item.id) === routeId);
+	const edited = items?.find(item => String(item.id) === editing);
 	const count = filter => filterProducts(items, { search: view.search, filter }).length;
 
 	return html`
 		<div class="narrow">
 			<div class="group-head">
 				<a class="group-action" href="#/more">${t('ha.back')}</a>
-				${config.canEditProducts && html`<a class="group-action" href=${`${config.classicBase}/product/new${FORM_RETURN}`}>${t('products.new')}</a>`}
+				${config.canEditProducts && html`<a class="group-action" href="#/products/new" onClick=${onSelect}>${t('products.new')}</a>`}
 			</div>
 			<header class="page-header"><h1>${t('products.title')}</h1></header>
 			${error && html`
@@ -282,9 +358,22 @@ export function ProductsView({ api, t, config, routeId, showToast })
 							</a>
 						</li>`)}
 				</ul>`}
-			${selected && html`
+			${editing && items && (editing === 'new' || edited) && html`
+				<${Sheet} key=${'form-' + editing} title=${edited?.name ?? t('products.new')} closeLabel=${t('close')} onClose=${() => leaving ? keepEditing() : leave('close')}>
+					${leaving && html`
+						<div class="product-head"><h2>${t('form.leaveQuestion')}</h2></div>
+						<p class="hint">${t('form.leaveHint')}</p>
+						<div class="actions">
+							<button class="button" type="button" onClick=${keepEditing}>${t('form.keepEditing')}</button>
+							<button class="button button-quiet" type="button" onClick=${discard}>${t('form.discard')}</button>
+						</div>`}
+					<div hidden=${Boolean(leaving)}>
+						<${ProductForm} item=${edited} api=${api} t=${t} config=${config} onDirty=${value => { dirty.current = value; }} onSaved=${saved} onCancel=${() => leave('back')} />
+					</div>
+				<//>`}
+			${selected && !editing && html`
 				<${Sheet} key=${selected.id} title=${selected.name} closeLabel=${t('close')} onClose=${close}>
-					<${ProductPanel} item=${selected} items=${items} api=${api} t=${t} config=${config} onChanged=${onBooked} reload=${reload} />
+					<${ProductPanel} item=${selected} items=${items} api=${api} t=${t} config=${config} onChanged=${onBooked} onEdit=${() => setEditing(routeId)} reload=${reload} />
 				<//>`}
 		</div>`;
 }

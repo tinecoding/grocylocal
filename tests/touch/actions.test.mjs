@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addToList, assignListItem, assignParents, consume, once, open, purchase, restoreListItem, storeListItem, undo, undoAll, undoPurchase } from '../../public/touch/actions.js';
+import { addToList, assignListItem, assignParents, consume, once, open, purchase, restoreListItem, saveProduct, storeListItem, undo, undoAll, undoPurchase } from '../../public/touch/actions.js';
 
 function fakeApi(responses = {})
 {
@@ -285,4 +285,44 @@ test('assigning parents is all or nothing', async () =>
 	const api = fakeApi({ 'PUT /objects/products/4': new Error('nein') });
 	await assert.rejects(assignParents(api, [changeA, changeB]), /nein/);
 	assert.deepEqual(api.calls.at(-1), ['PUT', '/objects/products/3', { parent_product_id: null, min_stock_amount: 2 }]);
+});
+
+const save = {
+	product: { id: 5, name: 'Alt', qu_id_purchase: 2 },
+	changes: { name: 'Neu', qu_id_purchase: 3 },
+	added: [{ product_id: 5, from_qu_id: 3, to_qu_id: 2, factor: 4 }],
+	changed: [{ id: 2, before: { factor: 250 }, after: { factor: 200 } }],
+	removed: [{ id: 9, product_id: 5, from_qu_id: 7, to_qu_id: 2, factor: 6 }]
+};
+
+test('conversions exist before the product needs them, undoing goes backwards', async () =>
+{
+	const api = fakeApi({ 'POST /objects/quantity_unit_conversions': { created_object_id: '30' } });
+	const undoSave = await saveProduct(api, save);
+	assert.deepEqual(api.calls.map(([method, path]) => `${method} ${path}`), [
+		'POST /objects/quantity_unit_conversions', 'PUT /objects/quantity_unit_conversions/2', 'PUT /objects/products/5', 'DELETE /objects/quantity_unit_conversions/9'
+	]);
+
+	api.calls.length = 0;
+	await undoSave();
+	assert.deepEqual(api.calls, [
+		['POST', '/objects/quantity_unit_conversions', { product_id: 5, from_qu_id: 7, to_qu_id: 2, factor: 6 }],
+		['PUT', '/objects/products/5', { name: 'Alt', qu_id_purchase: 2 }],
+		['PUT', '/objects/quantity_unit_conversions/2', { factor: 250 }],
+		['DELETE', '/objects/quantity_unit_conversions/30', undefined]
+	]);
+});
+
+test('a failed save takes back what was already stored', async () =>
+{
+	const api = fakeApi({ 'POST /objects/quantity_unit_conversions': { created_object_id: '30' }, 'PUT /objects/products/5': new Error('nein') });
+	await assert.rejects(saveProduct(api, save), /nein/);
+	assert.deepEqual(api.calls.slice(-2).map(([method, path]) => `${method} ${path}`), ['PUT /objects/quantity_unit_conversions/2', 'DELETE /objects/quantity_unit_conversions/30']);
+});
+
+test('without changes nothing is sent', async () =>
+{
+	const api = fakeApi();
+	await saveProduct(api, { product: save.product, changes: {}, added: [], changed: [], removed: [] });
+	assert.deepEqual(api.calls, []);
 });

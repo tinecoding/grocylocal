@@ -211,6 +211,61 @@ export async function assignParents(api, changes)
 	return undoAssign;
 }
 
+// Stores a product and its conversions completely or not at all, returns how to undo it.
+// Grocy adds a wrong 1:1 conversion when a product needs one that is missing, so the order matters.
+export async function saveProduct(api, { product, changes, added, changed, removed })
+{
+	const path = '/objects/quantity_unit_conversions';
+	const add = async conversion => Number((await api.post(path, conversion)).created_object_id);
+	const steps = [
+		...added.map(conversion => async () =>
+		{
+			const id = await add(conversion);
+			return () => api.del(`${path}/${id}`);
+		}),
+		...changed.map(({ id, before, after }) => async () =>
+		{
+			await api.put(`${path}/${id}`, after);
+			return () => api.put(`${path}/${id}`, before);
+		}),
+		...Object.keys(changes).length > 0 ? [async () =>
+		{
+			await api.put(`/objects/products/${product.id}`, changes);
+			return () => api.put(`/objects/products/${product.id}`, Object.fromEntries(Object.keys(changes).map(key => [key, product[key]])));
+		}] : [],
+		...removed.map(({ id, ...conversion }) => async () =>
+		{
+			await api.del(`${path}/${id}`);
+			return () => add(conversion);
+		})
+	];
+
+	const done = [];
+	const undoSave = async () =>
+	{
+		while (done.length > 0)
+		{
+			await done.at(-1)();
+			done.pop();
+		}
+	};
+
+	try
+	{
+		for (const step of steps)
+		{
+			done.push(await step());
+		}
+	}
+	catch (error)
+	{
+		await undoSave();
+		throw error;
+	}
+
+	return undoSave;
+}
+
 // Repeated taps get the promise of the running call instead of starting a second one
 export function once(fn)
 {

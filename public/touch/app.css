@@ -1160,6 +1160,69 @@ svg {
 	margin: 0;
 }
 
+/* Product form */
+.stepper {
+	display: grid;
+	grid-template-columns: 56px minmax(0, 1fr) auto 56px;
+	align-items: center;
+	gap: 8px;
+}
+
+.stepper .button {
+	margin: 0;
+	padding: 0;
+	font-size: 1.5rem;
+}
+
+.stepper .field {
+	text-align: center;
+}
+
+.field[aria-invalid='true'] {
+	border-color: var(--expired);
+}
+
+.conversions {
+	margin-top: 16px;
+}
+
+.conversion {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	padding: 8px 0;
+	border-top: 1px solid var(--line);
+}
+
+.conversion-from {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.conversion .field {
+	flex: 1 1 84px;
+	width: auto;
+}
+
+.conversion-remove {
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: 48px;
+	height: 48px;
+	border: 0;
+	border-radius: 12px;
+	background: none;
+	color: inherit;
+}
+
+.conversion .hint {
+	flex: 1 1 100%;
+	margin: 0;
+}
+
 /* Saving stays in reach below long lists */
 .sheet-submit {
 	position: sticky;
