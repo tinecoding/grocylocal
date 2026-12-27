@@ -86,6 +86,30 @@ export function filterRecipes(items, { search, filter })
 		&& (normalize(item.name).includes(text) || item.positions.some(position => normalize(position.product_name).includes(text))));
 }
 
+// Recipes that make an ingredient of this one, by product. A recipe that needs its own result is of no use.
+export function findMixes(items, item)
+{
+	const needs = (recipe, productId) => recipe.positions.some(position => position.product_id === productId);
+	return new Map(items
+		.filter(other => other.id !== item.id && other.productId && other.positions.length > 0 && needs(item, other.productId) && !needs(other, other.productId))
+		.map(other => [other.productId, other]));
+}
+
+// The servings of a recipe that makes a product are the amount of it in its stock unit
+export function scaleRecipe(recipe, servings)
+{
+	const factor = servings / recipe.servings;
+	return {
+		...recipe, servings,
+		positions: recipe.positions.map(position =>
+		{
+			const amount = position.recipe_amount * factor;
+			const isFulfilled = position.only_check_single_unit_in_stock === 1 ? position.need_fulfilled : Number(position.stock_amount >= amount);
+			return { ...position, recipe_amount: amount, need_fulfilled: isFulfilled };
+		})
+	};
+}
+
 export function buildIngredients({ recipeId, positions, recipes, products, units, conversions })
 {
 	const productsById = new Map(products.map(product => [product.id, product]));

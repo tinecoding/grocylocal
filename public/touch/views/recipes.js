@@ -2,7 +2,7 @@ import { html, useCallback, useEffect, useLayoutEffect, useRef, useState } from 
 import { errorText } from '../i18n.js';
 import { createLoader } from '../loader.js';
 import { loadConversions } from '../model/conversions.js';
-import { buildIngredients, buildRecipes, filterRecipes, readDescription } from '../model/recipes.js';
+import { buildIngredients, buildRecipes, filterRecipes, findMixes, readDescription } from '../model/recipes.js';
 import { CookView } from './cook.js';
 import { RecipePage, RecipePicture, recipeStatusText } from './recipe.js';
 
@@ -120,7 +120,7 @@ export function RecipesView({ api, t, config, routeId, routeMode, showToast })
 			ingredients: buildIngredients({ ...data, recipeId: selectedId, conversions: conversions[selectedId] ?? [] }),
 			amountsReady: Boolean(conversions[selectedId]),
 			description: readDescription(new DOMParser().parseFromString(selected.description ?? '', 'text/html').body),
-			products: data.products, units: data.units, api, t, config, showToast, reload, loader
+			mixes: findMixes(data.items, selected), products: data.products, units: data.units, api, t, config, showToast, reload, loader
 		};
 		const back = event =>
 		{

@@ -4,7 +4,7 @@ import { errorText } from '../i18n.js';
 import { formatAmount } from '../model/format.js';
 import { cookingSteps } from '../model/recipes.js';
 import { Sheet, useAction } from '../ui.js';
-import { Check, SourceLink, amountText, ingredientAmount } from './recipe.js';
+import { Check, SourceLink, amountText, ingredientAmount, servingsText } from './recipe.js';
 
 // The screen stays on, because nobody wants to unlock a tablet with dough on their hands
 function useWakeLock()
@@ -120,7 +120,7 @@ export function CookView({ item, ingredients, amountsReady, description, product
 		<header class="cook-header">
 			<div>
 				<h1>${item.name}</h1>
-				<p>${formatAmount(item.servings, config.locale)} ${t(item.servings === 1 ? 'recipe.serving' : 'recipe.servings')}</p>
+				<p>${formatAmount(item.servings, config.locale)} ${servingsText(item, item.servings, { products, units, t })}</p>
 			</div>
 			<a class="sheet-close cook-close" href=${'#/recipes/' + item.id} aria-label=${t('cook.leave')} onClick=${event => { event.preventDefault(); onLeave(); }}>
 				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>

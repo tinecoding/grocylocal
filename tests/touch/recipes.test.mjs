@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildIngredients, buildRecipes, cookingSteps, filterRecipes, kitchenAmount, missingProducts, planBookings, readDescription } from '../../public/touch/model/recipes.js';
+import { buildIngredients, buildRecipes, cookingSteps, filterRecipes, findMixes, kitchenAmount, missingProducts, planBookings, readDescription, scaleRecipe } from '../../public/touch/model/recipes.js';
 import { addMissingToList, cookRecipe, loadBookings, undoCooking } from '../../public/touch/actions.js';
 
 const recipe = (id, name, more = {}) => ({ id, name, type: 'normal', description: null, picture_file_name: null, base_servings: 2, desired_servings: 2, product_id: null, ...more });
@@ -243,4 +243,21 @@ test('missing products are added in stock units, existing entries are raised', a
 test('amounts are rounded to what can be measured in a kitchen', () =>
 {
 	assert.deepEqual([18.1818, 1200.015, 4.499999, 0.05555, 1000].map(kitchenAmount), [18.2, 1200, 4.5, 0.056, 1000]);
+});
+
+test('a recipe that makes a missing ingredient is found and scaled to the needed amount', () =>
+{
+	const items = buildRecipes({
+		recipes: [recipe(1, 'Pfanne'), recipe(2, 'Hello Paprika', { product_id: 9, base_servings: 10, desired_servings: 20 }), recipe(3, 'Kreis', { product_id: 8 }), recipe(4, 'Leer', { product_id: 7 })],
+		positions: [position(1, 9, 4, 0), position(1, 8, 1, 0), position(1, 7, 1, 0), position(2, 5, 8, 3), position(2, 6, 2, 0), position(2, 4, 1, 1, { only_check_single_unit_in_stock: 1 }), position(3, 8, 1, 0)]
+	});
+	const byId = id => items.find(item => item.id === id);
+	const mixes = findMixes(items, byId(1));
+	assert.deepEqual([...mixes.keys()], [9]);
+	assert.equal(findMixes(items, byId(2)).size, 0);
+
+	const scaled = scaleRecipe(mixes.get(9), 4);
+	assert.deepEqual([scaled.id, scaled.servings, ...scaled.positions.map(entry => Number(entry.recipe_amount.toFixed(6)))], [2, 4, 1.6, 0.4, 0.2]);
+	assert.deepEqual(missingProducts(scaled.positions).map(product => product.productId), [6]);
+	assert.deepEqual(missingProducts(scaleRecipe(mixes.get(9), 10).positions).map(product => product.productId), [5, 6]);
 });

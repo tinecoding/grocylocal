@@ -4,6 +4,7 @@ import { errorText } from '../i18n.js';
 import { formatAmount, unitName } from '../model/format.js';
 import { kitchenAmount } from '../model/recipes.js';
 import { currentListId } from '../model/shopping.js';
+import { MixSheet } from './mix-sheet.js';
 import { Sheet, pictureUrl, useAction } from '../ui.js';
 
 const PHOTO_SIZE = 1600;
@@ -35,6 +36,13 @@ export function amountText(amount, unit, locale)
 {
 	const rounded = kitchenAmount(amount);
 	return `${formatAmount(rounded, locale)} ${unitName(unit, rounded)}`;
+}
+
+// What a recipe makes for the stock is counted in the unit of that product
+export function servingsText(item, servings, { products, units, t })
+{
+	const product = products.find(entry => entry.id === item.productId);
+	return product ? unitName(units.find(unit => unit.id === product.qu_id_stock), servings) : t(servings === 1 ? 'recipe.serving' : 'recipe.servings');
 }
 
 export const ingredientAmount = (item, amountsReady, locale) =>
@@ -136,11 +144,13 @@ export function Check({ checked })
 	return html`<svg class="check" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" />${checked && html`<path d="M7.5 12.5l3 3 6-6.5" />`}</svg>`;
 }
 
-export function RecipePage({ item, ingredients, amountsReady, description, products, api, t, config, showToast, reload, loader, onBack, onCook })
+export function RecipePage({ item, ingredients, amountsReady, description, mixes, products, units, api, t, config, showToast, reload, loader, onBack, onCook })
 {
 	const [servings, setServings] = useState(item.servings);
 	const [adding, setAdding] = useState(false);
+	const [mixing, setMixing] = useState(null);
 	const saving = servings !== item.servings;
+	const batch = item.productId ? Math.max(1, item.baseServings) : 1;
 	const canList = config.featureFlags.GROCY_FEATURE_FLAG_SHOPPINGLIST;
 	const toOrder = item.missingProducts.filter(product => product.toOrder > 0);
 	const { blocks, source } = description;
@@ -171,7 +181,7 @@ export function RecipePage({ item, ingredients, amountsReady, description, produ
 		return () => clearTimeout(timer);
 	}, [servings]);
 
-	const step = direction => setServings(Math.max(1, Math.round(servings) + direction));
+	const step = direction => setServings(Math.max(batch, Math.round(servings) + direction * batch));
 	const onAdded = async count =>
 	{
 		setAdding(false);
@@ -187,10 +197,10 @@ export function RecipePage({ item, ingredients, amountsReady, description, produ
 				<h1>${item.name}</h1>
 				<p class=${'recipe-status recipe-status-' + item.status}>${recipeStatusText(item, t)}</p>
 				<div class="amount">
-					<button class="amount-step" type="button" aria-label=${t('amount.less')} disabled=${servings <= 1} onClick=${() => step(-1)}>
+					<button class="amount-step" type="button" aria-label=${t('amount.less')} disabled=${servings <= batch} onClick=${() => step(-1)}>
 						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /></svg>
 					</button>
-					<p class="amount-value servings" role="status"><strong>${formatAmount(servings, config.locale)}</strong><span>${t(servings === 1 ? 'recipe.serving' : 'recipe.servings')}</span></p>
+					<p class="amount-value servings" role="status"><strong>${formatAmount(servings, config.locale)}</strong><span>${servingsText(item, servings, { products, units, t })}</span></p>
 					<button class="amount-step" type="button" aria-label=${t('amount.more')} onClick=${() => step(1)}>
 						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14" /></svg>
 					</button>
@@ -212,6 +222,7 @@ export function RecipePage({ item, ingredients, amountsReady, description, produ
 									<span class="shopping-text">
 										<span class="stock-name">${entry.name}</span>
 										${entry.note && html`<span class="stock-location">${entry.note}</span>`}
+										${entry.missing && mixes.has(entry.productId) && html`<button class="button button-quiet mix-button" type="button" disabled=${saving} onClick=${() => setMixing(entry.productId)}>${t('mix.start')}</button>`}
 									</span>
 									<span class="ingredient-amount">
 										${ingredientAmount(entry, amountsReady, config.locale)}
@@ -230,5 +241,8 @@ export function RecipePage({ item, ingredients, amountsReady, description, produ
 				<a class="button button-quiet button-link" href=${`${config.classicBase}/recipe/${item.id}`}>${t('recipe.edit')}</a>
 			</div>
 		</div>
-		${adding && html`<${MissingSheet} missing=${toOrder} products=${products} api=${api} t=${t} onClose=${() => setAdding(false)} onAdded=${onAdded} />`}`;
+		${adding && html`<${MissingSheet} missing=${toOrder} products=${products} api=${api} t=${t} onClose=${() => setAdding(false)} onAdded=${onAdded} />`}
+		${mixing && mixes.has(mixing) && html`
+			<${MixSheet} mix=${mixes.get(mixing)} needed=${item.missingProducts.find(product => product.productId === mixing)?.amount ?? 1} products=${products} units=${units}
+				api=${api} t=${t} config=${config} showToast=${showToast} reload=${reload} onClose=${() => setMixing(null)} />`}`;
 }
