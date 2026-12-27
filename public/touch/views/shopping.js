@@ -1,11 +1,12 @@
 import { html, useCallback, useEffect, useRef, useState } from '../vendor/preact-htm.js';
-import { addToList, restoreListItem, storeListItem, undoPurchase } from '../actions.js';
+import { addToList, assignListItem, restoreListItem, storeListItem, undoPurchase } from '../actions.js';
 import { errorText } from '../i18n.js';
 import { createLoader } from '../loader.js';
 import { loadConversions } from '../model/conversions.js';
 import { formatAmount, unitName } from '../model/format.js';
 import { buildShoppingList, currentListId, findProduct, pickList, rememberListId, suggestProducts } from '../model/shopping.js';
 import { Sheet, useAction } from '../ui.js';
+import { AssignSheet } from './assign-sheet.js';
 import { PurchaseForm } from './purchase-form.js';
 
 async function loadShopping(api)
@@ -24,7 +25,7 @@ async function loadShopping(api)
 	return { items, lists, products, groups, units, conversions, locations: locations.filter(location => location.active === 1) };
 }
 
-function ItemRow({ item, t, config, onToggle, onStore })
+function ItemRow({ item, t, config, onToggle, onStore, onAssign })
 {
 	return html`
 		<li class="shopping-item">
@@ -37,6 +38,7 @@ function ItemRow({ item, t, config, onToggle, onStore })
 				${(item.unit || item.amount !== 1) && html`<span class="shopping-amount">${formatAmount(item.displayAmount, config.locale)} ${unitName(item.unit, item.displayAmount)}</span>`}
 			</button>
 			${onStore && html`<button class="button button-quiet shopping-store" type="button" aria-label=${`${t('shopping.store')}: ${item.title}`} onClick=${() => onStore(item)}>${t('shopping.store')}</button>`}
+			${onAssign && html`<button class="button button-quiet shopping-store" type="button" aria-label=${`${t('shopping.assign')}: ${item.title}`} onClick=${() => onAssign(item)}>${t('shopping.assign')}</button>`}
 		</li>`;
 }
 
@@ -47,6 +49,7 @@ export function ShoppingView({ api, t, config, showToast })
 	const [chosenListId, setChosenListId] = useState(currentListId);
 	const [text, setText] = useState('');
 	const [storing, setStoring] = useState(null);
+	const [assigning, setAssigning] = useState(null);
 	const [confirming, setConfirming] = useState(false);
 	const saving = useRef(new Set());
 	const input = useRef(null);
@@ -193,6 +196,23 @@ export function ShoppingView({ api, t, config, showToast })
 		await reload();
 	};
 
+	const assign = async product =>
+	{
+		const name = assigning.entry.note;
+		const undo = await assignListItem(api, assigning.entry, product, data.items);
+		setAssigning(null);
+		showToast({
+			text: t('toast.assigned', { name, product: product.name }),
+			undo: async () =>
+			{
+				await undo();
+				await reload();
+			}
+		});
+		await reload();
+	};
+
+	const canAssign = item => !item.product && Boolean(item.entry.note);
 	const canStore = item => config.featureFlags.GROCY_FEATURE_FLAG_STOCK && item.product?.active === 1 && item.product.enable_tare_weight_handling !== 1;
 	const startStoring = item => setStoring({ item, stockUnit: data.units.find(unit => unit.id === item.product.qu_id_stock) });
 
@@ -222,7 +242,7 @@ export function ShoppingView({ api, t, config, showToast })
 				<section key=${section.name}>
 					<h2 class="group-title">${section.name ?? t('shopping.other')}</h2>
 					<ul class="shopping-list">
-						${section.items.map(item => html`<${ItemRow} key=${item.id} item=${item} t=${t} config=${config} onToggle=${toggle} />`)}
+						${section.items.map(item => html`<${ItemRow} key=${item.id} item=${item} t=${t} config=${config} onToggle=${toggle} onAssign=${canAssign(item) && setAssigning} />`)}
 					</ul>
 				</section>`)}
 			${config.featureFlags.GROCY_FEATURE_FLAG_STOCK && html`<button class="button button-quiet button-wide" type="button" disabled=${adding.busy} onClick=${addMissing}>${t('shopping.addMissing')}</button>`}
@@ -239,6 +259,7 @@ export function ShoppingView({ api, t, config, showToast })
 					<div class="product-head"><h2>${storing.item.title}</h2></div>
 					<${PurchaseForm} t=${t} config=${config} product=${storing.item.product} unit=${storing.stockUnit} locations=${data.locations} amount=${storing.item.amount} onSubmit=${store} onCancel=${() => setStoring(null)} />
 				<//>`}
+			${assigning && html`<${AssignSheet} t=${t} name=${assigning.entry.note} products=${data.products} onAssign=${assign} onClose=${() => setAssigning(null)} />`}
 			${confirming && html`
 				<${Sheet} title=${t('shopping.clearQuestion')} closeLabel=${t('close')} onClose=${() => setConfirming(false)}>
 					<div class="product-head"><h2>${t('shopping.clearQuestion')}</h2></div>

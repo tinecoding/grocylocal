@@ -2,6 +2,7 @@
 
 namespace Grocy\Controllers;
 
+use Grocy\Controllers\Users\User;
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
 
@@ -9,7 +10,7 @@ class AppController extends BaseController
 {
 	public function App(Request $request, Response $response, array $args)
 	{
-		return $this->RenderPage($response, 'app', $this->GetTouchFiles());
+		return $this->RenderPage($response, 'app', $this->GetTouchFiles() + ['isAdmin' => User::HasPermissions(User::PERMISSION_ADMIN)]);
 	}
 
 	// Browsers keep the frontend files for a while, so their addresses must change with every update

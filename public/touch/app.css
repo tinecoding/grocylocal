@@ -1093,6 +1093,62 @@ svg {
 	border-top: 1px solid var(--line);
 }
 
+.link-list a:has(.link-hint) {
+	flex-direction: column;
+	align-items: flex-start;
+	justify-content: center;
+	min-height: 64px;
+}
+
+.link-hint {
+	color: var(--muted);
+	font-size: 0.875rem;
+}
+
+.more-intro {
+	margin-top: 24px;
+}
+
+/* Settings */
+.panel {
+	margin-top: 16px;
+	padding: 16px;
+	border-radius: 16px;
+	background: var(--surface);
+}
+
+.panel h2 {
+	font-size: 1.125rem;
+	font-weight: 650;
+}
+
+.panel-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 8px;
+}
+
+.name-list li {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	min-height: 64px;
+}
+
+.name-list li + li {
+	border-top: 1px solid var(--line);
+}
+
+.name-list .button {
+	flex: none;
+	margin: 0;
+}
+
+.name-list .shopping-text {
+	overflow-wrap: anywhere;
+}
+
 .link-list a:active {
 	background: var(--green-soft);
 }

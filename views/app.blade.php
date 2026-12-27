@@ -7,7 +7,8 @@ $appConfig = [
 	'featureFlags' => $featureFlags,
 	'userSettings' => $userSettings,
 	'version' => $version,
-	'touchVersion' => $touchVersion
+	'touchVersion' => $touchVersion,
+	'isAdmin' => $isAdmin
 ];
 
 // Modules import each other by plain address, the import map adds the version to all of them

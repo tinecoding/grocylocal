@@ -1,4 +1,5 @@
 import { html } from '../vendor/preact-htm.js';
+import { HomeAssistantView } from './home-assistant.js';
 
 const links = [
 	['more.recipes', '/recipes', 'RECIPES'],
@@ -11,13 +12,22 @@ const links = [
 	['more.classic', '/', null]
 ];
 
-export function MoreView({ t, config })
+export function MoreView({ api, t, config, routeId, showToast })
 {
+	if (routeId === 'home-assistant' && config.isAdmin)
+	{
+		return html`<${HomeAssistantView} api=${api} t=${t} config=${config} showToast=${showToast} />`;
+	}
+
 	const visible = links.filter(([, , flag]) => flag === null || config.featureFlags['GROCY_FEATURE_FLAG_' + flag]);
 
 	return html`
 		<header class="page-header"><h1>${t('more.title')}</h1></header>
-		<p class="page-intro">${t('more.intro')}</p>
+		${config.isAdmin && config.featureFlags.GROCY_FEATURE_FLAG_SHOPPINGLIST && html`
+			<ul class="link-list">
+				<li><a href="#/more/home-assistant"><span class="stock-name">${t('more.homeAssistant')}</span><span class="link-hint">${t('more.homeAssistantHint')}</span></a></li>
+			</ul>`}
+		<p class="page-intro more-intro">${t('more.intro')}</p>
 		<ul class="link-list">
 			${visible.map(([key, path]) => html`<li key=${key}><a href=${config.classicBase + path}>${t(key)}</a></li>`)}
 		</ul>`;

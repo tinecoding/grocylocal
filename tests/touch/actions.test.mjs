@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addToList, consume, once, open, purchase, restoreListItem, storeListItem, undo, undoAll, undoPurchase } from '../../public/touch/actions.js';
+import { addToList, assignListItem, consume, once, open, purchase, restoreListItem, storeListItem, undo, undoAll, undoPurchase } from '../../public/touch/actions.js';
 
 function fakeApi(responses = {})
 {
@@ -219,4 +219,43 @@ test('restoreListItem recreates the entry without its old id', async () =>
 	const api = fakeApi();
 	await restoreListItem(api, entry);
 	assert.deepEqual(api.calls[0], ['POST', '/objects/shopping_list', { product_id: 7, note: 'reif', amount: 2, qu_id: 3, shopping_list_id: 1, done: 1 }]);
+});
+
+const textEntry = { id: 5, product_id: null, note: 'Butter', amount: 1, qu_id: null, shopping_list_id: 1, done: 0 };
+const butter = { id: 9, name: 'Butter Milsani', qu_id_purchase: 3 };
+
+test('assigning turns a text into a product, remembers the name and can be undone', async () =>
+{
+	const api = fakeApi();
+	const undoAssign = await assignListItem(api, textEntry, butter, [textEntry, { id: 6, product_id: 9, shopping_list_id: 2, done: 0 }]);
+	assert.deepEqual(api.calls, [
+		['PUT', '/homeassistant/names', { name: 'Butter', product_id: 9 }],
+		['PUT', '/objects/shopping_list/5', { product_id: 9, note: null, qu_id: 3 }]
+	]);
+
+	api.calls.length = 0;
+	await undoAssign();
+	assert.deepEqual(api.calls, [
+		['PUT', '/homeassistant/names', { name: 'Butter', product_id: null }],
+		['POST', '/objects/shopping_list', { note: 'Butter', amount: 1, shopping_list_id: 1, done: 0 }],
+		['DELETE', '/objects/shopping_list/5', undefined]
+	]);
+});
+
+test('assigning to a product that is already listed keeps one entry', async () =>
+{
+	const api = fakeApi();
+	const listed = { id: 6, product_id: 9, shopping_list_id: 1, amount: 4, done: 1 };
+	const undoAssign = await assignListItem(api, textEntry, butter, [textEntry, listed]);
+	assert.deepEqual(api.calls.slice(1), [
+		['PUT', '/objects/shopping_list/6', { done: 0, amount: 1 }],
+		['DELETE', '/objects/shopping_list/5', undefined]
+	]);
+
+	api.calls.length = 0;
+	await undoAssign();
+	assert.deepEqual(api.calls.slice(1), [
+		['POST', '/objects/shopping_list', { note: 'Butter', amount: 1, shopping_list_id: 1, done: 0 }],
+		['PUT', '/objects/shopping_list/6', { done: 1, amount: 4 }]
+	]);
 });

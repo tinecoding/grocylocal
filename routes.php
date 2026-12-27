@@ -5,6 +5,7 @@ use Grocy\Controllers\Api\CalendarApiController;
 use Grocy\Controllers\Api\ChoresApiController;
 use Grocy\Controllers\Api\FilesApiController;
 use Grocy\Controllers\Api\GenericEntityApiController;
+use Grocy\Controllers\Api\HomeAssistantApiController;
 use Grocy\Controllers\Api\OpenApiController;
 use Grocy\Controllers\Api\PrintApiController;
 use Grocy\Controllers\Api\RecipesApiController;
@@ -266,6 +267,15 @@ $app->group('/api', function (RouteCollectorProxy $group)
 	$group->get('/tasks', [TasksApiController::class, 'Current']);
 	$group->post('/tasks/{taskId}/complete', [TasksApiController::class, 'MarkTaskAsCompleted']);
 	$group->post('/tasks/{taskId}/undo', [TasksApiController::class, 'UndoTask']);
+
+	// Home Assistant
+	$group->get('/homeassistant', [HomeAssistantApiController::class, 'GetStatus']);
+	$group->put('/homeassistant', [HomeAssistantApiController::class, 'SaveSettings']);
+	$group->get('/homeassistant/lists', [HomeAssistantApiController::class, 'GetLists']);
+	$group->post('/homeassistant/connection', [HomeAssistantApiController::class, 'Connect']);
+	$group->delete('/homeassistant/connection', [HomeAssistantApiController::class, 'Disconnect']);
+	$group->post('/homeassistant/sync', [HomeAssistantApiController::class, 'Sync']);
+	$group->put('/homeassistant/names', [HomeAssistantApiController::class, 'SetName']);
 
 	// Calendar
 	$group->get('/calendar/ical', [CalendarApiController::class, 'Ical'])->setName('calendar-ical');

@@ -143,6 +143,42 @@ export function restoreListItem(api, { product_id, note, amount, qu_id, shopping
 	return api.post('/objects/shopping_list', { product_id, note, amount, qu_id, shopping_list_id, done });
 }
 
+// Turns a text on the list into a product and remembers its name for entries from Home Assistant, returns how to undo it
+export async function assignListItem(api, entry, product, items)
+{
+	const { id, note, amount, shopping_list_id, done } = entry;
+	const listed = items.find(item => item.product_id === product.id && item.shopping_list_id === shopping_list_id);
+	const reopen = listed?.done === 1;
+
+	await api.put('/homeassistant/names', { name: note, product_id: product.id });
+	if (listed)
+	{
+		if (reopen)
+		{
+			await api.put(`/objects/shopping_list/${listed.id}`, { done: 0, amount: 1 });
+		}
+		await api.del(`/objects/shopping_list/${id}`);
+	}
+	else
+	{
+		await api.put(`/objects/shopping_list/${id}`, { product_id: product.id, note: null, qu_id: product.qu_id_purchase });
+	}
+
+	return async () =>
+	{
+		await api.put('/homeassistant/names', { name: note, product_id: null });
+		await api.post('/objects/shopping_list', { note, amount, shopping_list_id, done });
+		if (!listed)
+		{
+			await api.del(`/objects/shopping_list/${id}`);
+		}
+		else if (reopen)
+		{
+			await api.put(`/objects/shopping_list/${listed.id}`, { done: 1, amount: listed.amount });
+		}
+	};
+}
+
 // Repeated taps get the promise of the running call instead of starting a second one
 export function once(fn)
 {
