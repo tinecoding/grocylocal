@@ -528,7 +528,7 @@ export async function lookupBarcode(api, code)
 }
 
 // The purchase form works without all of this
-export async function loadPurchaseHelp(api, productId, details = null)
+export async function loadPurchaseHelp(api, productId, details = null, barcodeShop = null)
 {
 	const [shops, history, known] = await Promise.all([
 		api.get('/objects/shopping_locations'),
@@ -538,7 +538,8 @@ export async function loadPurchaseHelp(api, productId, details = null)
 	return {
 		shops: shops.filter(shop => shop.active !== 0).sort((a, b) => a.name.localeCompare(b.name)),
 		history,
-		shopId: known.last_shopping_location_id ?? known.default_shopping_location_id ?? null
+		// Grocy stores a field that was left empty as empty text
+		shopId: barcodeShop || known.last_shopping_location_id || known.default_shopping_location_id || null
 	};
 }
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addToList, assignListItem, assignParents, changeProducts, consume, once, open, purchase, restoreListItem, saveProduct, storeListItem, transfer, undo, undoAll, undoPurchase } from '../../public/touch/actions.js';
+import { addToList, assignListItem, assignParents, changeProducts, consume, loadPurchaseHelp, once, open, purchase, restoreListItem, saveProduct, storeListItem, transfer, undo, undoAll, undoPurchase } from '../../public/touch/actions.js';
 
 function fakeApi(responses = {})
 {
@@ -157,6 +157,17 @@ test('the total price is stored per unit together with the shop', async () =>
 	const api = fakeApi();
 	await purchase(api, 7, { amount: 522, dueDate: '2027-01-01', locationId: 2, total: 6.78, shopId: 3 });
 	assert.deepEqual(api.calls[0][2], { amount: 522, transaction_type: 'purchase', best_before_date: '2027-01-01', location_id: 2, price: 0.01298850575, shopping_location_id: 3 });
+});
+
+test('an empty shop of a barcode does not hide the shop of the last purchase', async () =>
+{
+	const api = fakeApi({ 'GET /objects/shopping_locations': [], 'GET /stock/products/7/price-history': [] });
+	const suggest = async (barcodeShop, details) => (await loadPurchaseHelp(api, 7, details, barcodeShop)).shopId;
+	// Grocy stores a field that was left empty as empty text
+	assert.equal(await suggest('', { last_shopping_location_id: 3 }), 3);
+	assert.equal(await suggest(null, { last_shopping_location_id: '', default_shopping_location_id: 2 }), 2);
+	assert.equal(await suggest(1, { last_shopping_location_id: 3 }), 1);
+	assert.equal(await suggest('', { last_shopping_location_id: null, default_shopping_location_id: '' }), null);
 });
 
 test('undo posts to the transaction', async () =>

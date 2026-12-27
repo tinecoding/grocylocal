@@ -37,7 +37,7 @@ export function PurchaseForm({ api, t, config, product, details, shopId: barcode
 	const [help, setHelp] = useState({ shops: [], history: [], shopId: null });
 	// undefined means: still the suggested shop
 	const [chosenShop, setShop] = useState(undefined);
-	const suggestedShop = help.shops.find(shop => shop.id === (barcodeShop ?? help.shopId))?.id ?? null;
+	const suggestedShop = help.shops.find(shop => shop.id === help.shopId)?.id ?? null;
 	const shopId = chosenShop === undefined ? suggestedShop : chosenShop;
 	const shopPrices = latestShopPrices(help.history, stockUnit);
 
@@ -45,7 +45,7 @@ export function PurchaseForm({ api, t, config, product, details, shopId: barcode
 	{
 		if (tracksPrice)
 		{
-			loadPurchaseHelp(api, product.id, details).then(setHelp, () => {});
+			loadPurchaseHelp(api, product.id, details, barcodeShop).then(setHelp, () => {});
 		}
 	}, []);
 
