@@ -179,6 +179,38 @@ export async function assignListItem(api, entry, product, items)
 	};
 }
 
+// Changes the parent of several products or of none, returns how to undo it.
+// Grocy may drop the minimum stock of a sub product, so undoing restores that as well.
+export async function assignParents(api, changes)
+{
+	const done = [];
+	const undoAssign = async () =>
+	{
+		while (done.length > 0)
+		{
+			const { id, parent_product_id, min_stock_amount } = done.at(-1);
+			await api.put(`/objects/products/${id}`, { parent_product_id, min_stock_amount });
+			done.pop();
+		}
+	};
+
+	try
+	{
+		for (const { product, parentId } of changes)
+		{
+			await api.put(`/objects/products/${product.id}`, { parent_product_id: parentId });
+			done.push(product);
+		}
+	}
+	catch (error)
+	{
+		await undoAssign();
+		throw error;
+	}
+
+	return undoAssign;
+}
+
 // Repeated taps get the promise of the running call instead of starting a second one
 export function once(fn)
 {

@@ -10,7 +10,10 @@ class AppController extends BaseController
 {
 	public function App(Request $request, Response $response, array $args)
 	{
-		return $this->RenderPage($response, 'app', $this->GetTouchFiles() + ['isAdmin' => User::HasPermissions(User::PERMISSION_ADMIN)]);
+		return $this->RenderPage($response, 'app', $this->GetTouchFiles() + [
+			'isAdmin' => User::HasPermissions(User::PERMISSION_ADMIN),
+			'canEditProducts' => User::HasPermissions(User::PERMISSION_MASTER_DATA_EDIT)
+		]);
 	}
 
 	// Browsers keep the frontend files for a while, so their addresses must change with every update

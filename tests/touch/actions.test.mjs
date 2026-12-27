@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addToList, assignListItem, consume, once, open, purchase, restoreListItem, storeListItem, undo, undoAll, undoPurchase } from '../../public/touch/actions.js';
+import { addToList, assignListItem, assignParents, consume, once, open, purchase, restoreListItem, storeListItem, undo, undoAll, undoPurchase } from '../../public/touch/actions.js';
 
 function fakeApi(responses = {})
 {
@@ -258,4 +258,31 @@ test('assigning to a product that is already listed keeps one entry', async () =
 		['POST', '/objects/shopping_list', { note: 'Butter', amount: 1, shopping_list_id: 1, done: 0 }],
 		['PUT', '/objects/shopping_list/6', { done: 1, amount: 4 }]
 	]);
+});
+
+const changeA = { product: { id: 3, parent_product_id: null, min_stock_amount: 2 }, parentId: 1 };
+const changeB = { product: { id: 4, parent_product_id: 8, min_stock_amount: 0 }, parentId: 1 };
+
+test('assigning a parent can be undone including the minimum stock', async () =>
+{
+	const api = fakeApi();
+	const undoAssign = await assignParents(api, [changeA, changeB]);
+	assert.deepEqual(api.calls, [
+		['PUT', '/objects/products/3', { parent_product_id: 1 }],
+		['PUT', '/objects/products/4', { parent_product_id: 1 }]
+	]);
+
+	api.calls.length = 0;
+	await undoAssign();
+	assert.deepEqual(api.calls, [
+		['PUT', '/objects/products/4', { parent_product_id: 8, min_stock_amount: 0 }],
+		['PUT', '/objects/products/3', { parent_product_id: null, min_stock_amount: 2 }]
+	]);
+});
+
+test('assigning parents is all or nothing', async () =>
+{
+	const api = fakeApi({ 'PUT /objects/products/4': new Error('nein') });
+	await assert.rejects(assignParents(api, [changeA, changeB]), /nein/);
+	assert.deepEqual(api.calls.at(-1), ['PUT', '/objects/products/3', { parent_product_id: null, min_stock_amount: 2 }]);
 });

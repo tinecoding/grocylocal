@@ -7,6 +7,7 @@ import { useToast } from './ui.js';
 import { RecipesView } from './views/recipes.js';
 import { ShoppingView } from './views/shopping.js';
 import { MoreView } from './views/more.js';
+import { ProductsView } from './views/products.js';
 import { createUpdateCheck } from './update.js';
 
 const config = window.GrocyApp;
@@ -37,7 +38,8 @@ const areas = [
 	{ name: 'stock', view: StockView, flag: 'GROCY_FEATURE_FLAG_STOCK' },
 	{ name: 'shopping', view: ShoppingView, flag: 'GROCY_FEATURE_FLAG_SHOPPINGLIST' },
 	{ name: 'recipes', view: RecipesView, flag: 'GROCY_FEATURE_FLAG_RECIPES' },
-	{ name: 'more', view: MoreView }
+	{ name: 'more', view: MoreView },
+	{ name: 'products', view: ProductsView, flag: 'GROCY_FEATURE_FLAG_STOCK', parent: 'more' }
 ].filter(area => !area.flag || config.featureFlags[area.flag]);
 
 // "#/recipes/12/cook" => { name: "recipes", id: "12", mode: "cook" }
@@ -76,14 +78,15 @@ function App()
 		};
 	}, []);
 
-	const View = areas.find(area => area.name === route.name).view;
+	const area = areas.find(entry => entry.name === route.name);
+	const View = area.view;
 
 	const cooking = route.name === 'recipes' && route.mode === 'cook';
 
 	return html`
 		${!cooking && html`<nav class="nav" aria-label=${t('nav.label')}>
-			${areas.map(({ name }) => html`
-				<a key=${name} class="nav-link" href=${'#/' + name} aria-current=${name === route.name ? 'page' : null}>
+			${areas.filter(area => !area.parent).map(({ name }) => html`
+				<a key=${name} class="nav-link" href=${'#/' + name} aria-current=${name === (area.parent ?? area.name) ? 'page' : null}>
 					<svg viewBox="0 0 24 24" aria-hidden="true">${icons[name]}</svg>
 					<span>${t('nav.' + name)}</span>
 				</a>`)}

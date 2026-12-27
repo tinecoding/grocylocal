@@ -392,6 +392,21 @@ svg {
 	opacity: 0.8;
 }
 
+/* Long filter names on phones: the count moves below the name */
+@media (max-width: 699.98px) {
+	.chips-stacked .chip {
+		flex: 1 1 auto;
+		min-width: 0;
+		padding: 4px 6px;
+		line-height: 1.2;
+	}
+
+	.chips-stacked .chip-count {
+		display: block;
+		font-size: 0.875rem;
+	}
+}
+
 /* Stock list: one shelf per urgency */
 .group-title {
 	margin: 24px 0 8px;
@@ -1145,6 +1160,14 @@ svg {
 	margin: 0;
 }
 
+/* Saving stays in reach below long lists */
+.sheet-submit {
+	position: sticky;
+	bottom: 0;
+	padding: 4px 0 8px;
+	background: var(--page);
+}
+
 .name-list .shopping-text {
 	overflow-wrap: anywhere;
 }
@@ -1329,6 +1352,10 @@ h3 {
 
 	.link-list {
 		max-width: 560px;
+	}
+
+	.narrow > .link-list {
+		max-width: none;
 	}
 
 	.sheet {
