@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildShoppingList, findProduct, pickList, suggestProducts } from '../../public/touch/model/shopping.js';
+import { buildShoppingList, dayText, findProduct, pickList, suggestProducts } from '../../public/touch/model/shopping.js';
 
 const products = [
 	{ id: 1, name: 'Tomaten', active: 1, product_group_id: 2, qu_id_stock: 3 },
@@ -33,6 +33,29 @@ test('done items and other lists are separated', () =>
 	const { sections, done } = build([item(1, { note: 'a', done: 1 }), item(2, { note: 'b' }), item(3, { note: 'c', shopping_list_id: 2 })]);
 	assert.deepEqual(sections.flatMap(s => s.items.map(i => i.title)), ['b']);
 	assert.deepEqual(done.map(i => i.title), ['a']);
+});
+
+test('sorted by date, items are grouped by the day they were added, newest first', () =>
+{
+	const items = [
+		item(1, { note: 'alt', row_created_timestamp: '2026-12-17 08:51:19' }),
+		item(2, { note: 'früh', row_created_timestamp: '2026-12-30 08:00:00' }),
+		item(3, { product_id: 1, row_created_timestamp: '2026-12-30 09:00:00' }),
+		item(4, { note: 'a', row_created_timestamp: '2026-12-30 08:00:00' }),
+		item(5, { note: 'ohne', row_created_timestamp: null }),
+		item(6, { note: 'x', done: 1, row_created_timestamp: '2026-12-01 08:00:00' }),
+		item(7, { note: 'y', done: 1, row_created_timestamp: '2026-12-02 08:00:00' })
+	];
+	const { sections, done } = buildShoppingList({ items, products, groups, units, conversions, listId: 1, sort: 'date' });
+	assert.deepEqual(sections.map(s => [s.name, s.items.map(i => i.title)]), [['2026-12-30', ['Tomaten', 'a', 'früh']], ['2026-12-17', ['alt']], [null, ['ohne']]]);
+	assert.deepEqual(done.map(i => i.title), ['y', 'x']);
+});
+
+test('days are named', () =>
+{
+	const now = new Date(2027, 0, 1, 0, 30);
+	const text = day => dayText(day, key => key, 'de', now);
+	assert.deepEqual(['2027-01-01', '2026-12-31', '2026-12-30'].map(text), ['shopping.today', 'shopping.yesterday', 'Mittwoch, 30. Dezember']);
 });
 
 test('amounts are shown in the unit of the entry', () =>

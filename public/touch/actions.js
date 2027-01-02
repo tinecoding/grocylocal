@@ -175,7 +175,9 @@ export async function addToList(api, productId, amount, listId)
 
 	if (existing)
 	{
-		return api.put(`/objects/shopping_list/${existing.id}`, { amount: existing.done === 1 ? amount : existing.amount + amount, done: 0 });
+		return api.put(`/objects/shopping_list/${existing.id}`, existing.done === 1
+			? { amount, done: 0, row_created_timestamp: trackedTime(new Date()) }
+			: { amount: existing.amount + amount, done: 0 });
 	}
 
 	return api.post('/stock/shoppinglist/add-product', { product_id: productId, product_amount: amount, list_id: listId });
@@ -196,15 +198,15 @@ export async function storeListItem(api, entry, purchaseData)
 	}
 }
 
-export function restoreListItem(api, { product_id, note, amount, qu_id, shopping_list_id, done })
+export function restoreListItem(api, { product_id, note, amount, qu_id, shopping_list_id, done, row_created_timestamp })
 {
-	return api.post('/objects/shopping_list', { product_id, note, amount, qu_id, shopping_list_id, done });
+	return api.post('/objects/shopping_list', { product_id, note, amount, qu_id, shopping_list_id, done, row_created_timestamp });
 }
 
 // Turns a text on the list into a product and remembers its name for entries from Home Assistant, returns how to undo it
 export async function assignListItem(api, entry, product, items)
 {
-	const { id, note, amount, shopping_list_id, done } = entry;
+	const { id, note, amount, shopping_list_id, done, row_created_timestamp } = entry;
 	const listed = items.find(item => item.product_id === product.id && item.shopping_list_id === shopping_list_id);
 	const reopen = listed?.done === 1;
 
@@ -213,7 +215,7 @@ export async function assignListItem(api, entry, product, items)
 	{
 		if (reopen)
 		{
-			await api.put(`/objects/shopping_list/${listed.id}`, { done: 0, amount: 1 });
+			await api.put(`/objects/shopping_list/${listed.id}`, { done: 0, amount: 1, row_created_timestamp });
 		}
 		await api.del(`/objects/shopping_list/${id}`);
 	}
@@ -225,14 +227,14 @@ export async function assignListItem(api, entry, product, items)
 	return async () =>
 	{
 		await api.put('/homeassistant/names', { name: note, product_id: null });
-		await api.post('/objects/shopping_list', { note, amount, shopping_list_id, done });
+		await api.post('/objects/shopping_list', { note, amount, shopping_list_id, done, row_created_timestamp });
 		if (!listed)
 		{
 			await api.del(`/objects/shopping_list/${id}`);
 		}
 		else if (reopen)
 		{
-			await api.put(`/objects/shopping_list/${listed.id}`, { done: 1, amount: listed.amount });
+			await api.put(`/objects/shopping_list/${listed.id}`, { done: 1, amount: listed.amount, row_created_timestamp: listed.row_created_timestamp });
 		}
 	};
 }

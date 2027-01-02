@@ -239,7 +239,7 @@ class HomeAssistantService extends BaseService
 		}
 		elseif ($existing->done == 1)
 		{
-			$existing->update(['done' => 0, 'amount' => 1]);
+			$existing->update(['done' => 0, 'amount' => 1, 'row_created_timestamp' => date('Y-m-d H:i:s')]);
 		}
 	}
 

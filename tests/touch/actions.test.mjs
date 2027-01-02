@@ -192,7 +192,9 @@ test('addToList raises an open entry and reopens a done one, both keep their not
 	assert.deepEqual(opened.calls[1], ['PUT', '/objects/shopping_list/9', { amount: 5, done: 0 }]);
 	const done = fakeApi(list(1));
 	await addToList(done, 7, 2, 1);
-	assert.deepEqual(done.calls[1], ['PUT', '/objects/shopping_list/9', { amount: 2, done: 0 }]);
+	const { row_created_timestamp, ...changes } = done.calls[1][2];
+	assert.deepEqual(changes, { amount: 2, done: 0 });
+	assert.match(row_created_timestamp, /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/);
 });
 
 test('once ignores calls while one is running and works again afterwards, also after a failure', async () =>
@@ -236,10 +238,10 @@ test('restoreListItem recreates the entry without its old id', async () =>
 {
 	const api = fakeApi();
 	await restoreListItem(api, entry);
-	assert.deepEqual(api.calls[0], ['POST', '/objects/shopping_list', { product_id: 7, note: 'reif', amount: 2, qu_id: 3, shopping_list_id: 1, done: 1 }]);
+	assert.deepEqual(api.calls[0], ['POST', '/objects/shopping_list', { product_id: 7, note: 'reif', amount: 2, qu_id: 3, shopping_list_id: 1, done: 1, row_created_timestamp: 'x' }]);
 });
 
-const textEntry = { id: 5, product_id: null, note: 'Butter', amount: 1, qu_id: null, shopping_list_id: 1, done: 0 };
+const textEntry = { id: 5, product_id: null, note: 'Butter', amount: 1, qu_id: null, shopping_list_id: 1, done: 0, row_created_timestamp: 'x' };
 const butter = { id: 9, name: 'Butter Milsani', qu_id_purchase: 3 };
 
 test('assigning turns a text into a product, remembers the name and can be undone', async () =>
@@ -255,7 +257,7 @@ test('assigning turns a text into a product, remembers the name and can be undon
 	await undoAssign();
 	assert.deepEqual(api.calls, [
 		['PUT', '/homeassistant/names', { name: 'Butter', product_id: null }],
-		['POST', '/objects/shopping_list', { note: 'Butter', amount: 1, shopping_list_id: 1, done: 0 }],
+		['POST', '/objects/shopping_list', { note: 'Butter', amount: 1, shopping_list_id: 1, done: 0, row_created_timestamp: 'x' }],
 		['DELETE', '/objects/shopping_list/5', undefined]
 	]);
 });
@@ -263,18 +265,18 @@ test('assigning turns a text into a product, remembers the name and can be undon
 test('assigning to a product that is already listed keeps one entry', async () =>
 {
 	const api = fakeApi();
-	const listed = { id: 6, product_id: 9, shopping_list_id: 1, amount: 4, done: 1 };
+	const listed = { id: 6, product_id: 9, shopping_list_id: 1, amount: 4, done: 1, row_created_timestamp: 'old' };
 	const undoAssign = await assignListItem(api, textEntry, butter, [textEntry, listed]);
 	assert.deepEqual(api.calls.slice(1), [
-		['PUT', '/objects/shopping_list/6', { done: 0, amount: 1 }],
+		['PUT', '/objects/shopping_list/6', { done: 0, amount: 1, row_created_timestamp: 'x' }],
 		['DELETE', '/objects/shopping_list/5', undefined]
 	]);
 
 	api.calls.length = 0;
 	await undoAssign();
 	assert.deepEqual(api.calls.slice(1), [
-		['POST', '/objects/shopping_list', { note: 'Butter', amount: 1, shopping_list_id: 1, done: 0 }],
-		['PUT', '/objects/shopping_list/6', { done: 1, amount: 4 }]
+		['POST', '/objects/shopping_list', { note: 'Butter', amount: 1, shopping_list_id: 1, done: 0, row_created_timestamp: 'x' }],
+		['PUT', '/objects/shopping_list/6', { done: 1, amount: 4, row_created_timestamp: 'old' }]
 	]);
 });
 

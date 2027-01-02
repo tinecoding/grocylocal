@@ -34,7 +34,7 @@ require_once __DIR__ . '/../../packages/autoload.php';
 $pdo = DatabaseService::GetInstance()->GetDbConnectionRaw();
 $pdo->exec('CREATE TABLE products (id INTEGER PRIMARY KEY, name TEXT, active INTEGER DEFAULT 1, qu_id_purchase INTEGER DEFAULT 2)');
 $pdo->exec('CREATE TABLE shopping_lists (id INTEGER PRIMARY KEY, name TEXT)');
-$pdo->exec('CREATE TABLE shopping_list (id INTEGER PRIMARY KEY, product_id INTEGER, note TEXT, amount DECIMAL DEFAULT 0, shopping_list_id INTEGER DEFAULT 1, done INTEGER DEFAULT 0, qu_id INTEGER)');
+$pdo->exec('CREATE TABLE shopping_list (id INTEGER PRIMARY KEY, product_id INTEGER, note TEXT, amount DECIMAL DEFAULT 0, shopping_list_id INTEGER DEFAULT 1, done INTEGER DEFAULT 0, qu_id INTEGER, row_created_timestamp DATETIME DEFAULT \'2020-01-01 08:00:00\')');
 
 class FakeHomeAssistant extends HomeAssistantClient
 {
@@ -195,6 +195,9 @@ $tests = [
 		$fake->Items = items('Milch', 'Brot', 'klebeband', 'Kerzen', 'Tee', 'Tee');
 		$service->Sync();
 		same([[1, 'die gute', 3, 0], [2, null, 1, 0], [null, 'Klebeband', 1, 0], [null, 'Kerzen', 1, 0], [null, 'Tee', 1, 0], [null, 'Tee', 1, 0]], shopping_list());
+		$dates = DatabaseService::GetInstance()->GetDbConnectionRaw()->query('SELECT note, row_created_timestamp FROM shopping_list WHERE id IN (3, 4) ORDER BY id')->fetchAll(\PDO::FETCH_NUM);
+		same(['Klebeband', '2020-01-01 08:00:00'], $dates[0], 'open entries keep their date');
+		same(date('Y-m-d'), substr($dates[1][1], 0, 10), 'reopened entries count as added today');
 	},
 	'an entry that could not be removed is not added again' => function ()
 	{

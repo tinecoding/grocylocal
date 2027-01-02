@@ -4,7 +4,7 @@ import { errorText } from '../i18n.js';
 import { createLoader } from '../loader.js';
 import { loadConversions } from '../model/conversions.js';
 import { formatAmount, unitName } from '../model/format.js';
-import { buildShoppingList, currentListId, findProduct, pickList, rememberListId, suggestProducts } from '../model/shopping.js';
+import { buildShoppingList, currentListId, currentSort, dayText, findProduct, pickList, rememberListId, rememberSort, SORTS, suggestProducts } from '../model/shopping.js';
 import { Sheet, useAction } from '../ui.js';
 import { AssignSheet } from './assign-sheet.js';
 import { PurchaseForm } from './purchase-form.js';
@@ -47,6 +47,7 @@ export function ShoppingView({ api, t, config, showToast })
 	const [data, setData] = useState(null);
 	const [error, setError] = useState(null);
 	const [chosenListId, setChosenListId] = useState(currentListId);
+	const [sort, setSort] = useState(currentSort);
 	const [text, setText] = useState('');
 	const [storing, setStoring] = useState(null);
 	const [assigning, setAssigning] = useState(null);
@@ -98,7 +99,7 @@ export function ShoppingView({ api, t, config, showToast })
 	}
 
 	const list = pickList(data.lists, chosenListId);
-	const { sections, done } = buildShoppingList({ ...data, listId: list.id });
+	const { sections, done } = buildShoppingList({ ...data, listId: list.id, sort });
 	const suggestions = suggestProducts(data.products, text);
 
 	const chooseList = id =>
@@ -106,6 +107,14 @@ export function ShoppingView({ api, t, config, showToast })
 		rememberListId(id);
 		setChosenListId(id);
 	};
+
+	const chooseSort = value =>
+	{
+		rememberSort(value);
+		setSort(value);
+	};
+
+	const sectionTitle = name => name === null ? t('shopping.other') : sort === 'date' ? dayText(name, t, config.locale) : name;
 
 	const setDone = (id, value) => setData(current => ({ ...current, items: current.items.map(entry => entry.id === id ? { ...entry, done: value } : entry) }));
 
@@ -231,6 +240,9 @@ export function ShoppingView({ api, t, config, showToast })
 						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14" /></svg>
 					</button>
 				</form>
+				<div class="chips" role="group" aria-label=${t('shopping.sort')}>
+					${SORTS.map(name => html`<button key=${name} class="chip" type="button" aria-pressed=${String(sort === name)} onClick=${() => chooseSort(name)}>${t('shopping.sort.' + name)}</button>`)}
+				</div>
 			</div>
 			${suggestions.length > 0 && html`
 				<ul class="suggestions">
@@ -240,7 +252,7 @@ export function ShoppingView({ api, t, config, showToast })
 			${sections.length === 0 && html`<p class="notice" role="status">${t(done.length > 0 ? 'shopping.allDone' : 'shopping.empty')}</p>`}
 			${sections.map(section => html`
 				<section key=${section.name}>
-					<h2 class="group-title">${section.name ?? t('shopping.other')}</h2>
+					<h2 class="group-title">${sectionTitle(section.name)}</h2>
 					<ul class="shopping-list">
 						${section.items.map(item => html`<${ItemRow} key=${item.id} item=${item} t=${t} config=${config} onToggle=${toggle} onAssign=${canAssign(item) && setAssigning} />`)}
 					</ul>
